@@ -5,6 +5,48 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.4.0] — 2026-11-29
+
+A new Fedora release's Proton VPN key is verified at run time: no Panoptes
+update per release, and no prompt.
+
+### Changed
+
+- **`proton-setup.sh` no longer needs a pin for each Fedora release.**
+  Proton mints a new signing key for every release and publishes it only in
+  that release's repository: the keys carry no cross-signature, and Proton's
+  WKD and key server hold only the `opensource@proton.me` mailbox's keys.
+  Fedora 45 had no pin, so every run stopped at "Trust this key?". Any
+  release without a pin is now verified at run time: fetched over HTTPS from
+  `repo.protonvpn.com`; exactly one primary key with a valid self-signature,
+  not expired or revoked, RSA of at least 3072 bits or EdDSA; a uid naming
+  that release or Proton's company uid; and proof of use — it must verify
+  the release's own `protonvpn-stable-release` package, checked in a scratch
+  rpm database. A key the machine's rpm database already holds passes on the
+  uid check. A key that fails any check is refused; nothing is asked. The
+  Fedora 41–44 and APT pins stay. `--trust-new-key` is accepted and does
+  nothing.
+- `proton-setup.sh --check` names the imported key of an unpinned release
+  instead of warning that none is pinned.
+
+### Added
+
+- **`tests/proton-key-test.sh`**: 11 checks of the run-time verification,
+  offline — it makes its own keys (the release's, another release's, a weak
+  one, an expired one, a two-key file), builds and signs a release package
+  with `rpmbuild` and `rpmsign`, and serves them through a fake `curl`. CI
+  installs the rpm tools and requires it to run.
+
+### Tested
+
+- On Fedora 45 (rpm 6.1) against Proton's real Fedora 45 key and package:
+  accepted; their Fedora 44 key, a company-uid key, the Fedora 41 two-key
+  file, garbage, a self-made RSA-2048 key and an expired key at the Fedora 45
+  URL: refused, each for its own reason. A real `proton-setup.sh` run with no
+  terminal now finishes ("Nothing changed") instead of stopping at the key.
+  `tests/proton-key-test.sh` 11/11 on Fedora 45 (rpm 6.1) and openSUSE Leap
+  16.1 (rpm 4.20).
+
 ## [3.3.1] — 2026-11-29
 
 Proton VPN's setup says what it did when it stops at the signing key.
