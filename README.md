@@ -182,8 +182,8 @@ and wires the two tray helpers. The services it enables are the WARP watchdog
 | Tool | What it does |
 |------|--------------|
 | **`audit-dns.sh`** | Read-only audit of everything that can set DNS on the box: `systemd-resolved` global and per-link servers, NetworkManager connection overrides, `/etc/resolv.conf` and its symlink target, VPN pushed-DNS in WireGuard and OpenVPN configs, and `chattr` immutability. Prints where a **DNS leak** could get in. Run as root for full visibility — VPN configs are usually mode 600. |
-| **`harden-dns.sh`** | Idempotent DNS hardening: enforces **DNSSEC**, **DNS-over-TLS (DoT)** with hostname pinning, and a fixed resolver policy across NetworkManager and `systemd-resolved`. Re-running changes nothing if already in the desired state. `--dry-run` supported. Policy is overridable by environment: `PRIMARY_DNS`, `FALLBACK_DNS`, `DOMAINS`, `DNSSEC_MODE`, `DOT_MODE`. The `chattr +i` lock on `resolved.conf` is restored on every exit path, including a failure or a Ctrl-C mid-write. |
-| **`checkdns`** | One-screen status: which resolvers are live (annotated by provider), Cloudflare WARP state, Avahi/mDNS status, and **Encrypted Client Hello** verification at both layers — the DNS `HTTPS` record carrying the ECHConfig, and a real `curl --ech hard` handshake. |
+| **`harden-dns.sh`** | Idempotent DNS hardening: enforces **DNSSEC**, **DNS-over-TLS (DoT)** with hostname pinning, and a fixed resolver policy across NetworkManager and `systemd-resolved`. **Strict by default** (`DNSSEC=yes`, `DNSOverTLS=yes`); **`--opportunistic`** writes `allow-downgrade` / `opportunistic` instead, so a captive portal's sign-in page still resolves. The policy is recorded in `resolved.conf` and kept by later runs until you pass `--strict` or `--opportunistic`. Every connection refuses the DNS its network pushes, and a **dispatcher hook** does the same for every network joined later — NetworkManager does not accept `ignore-auto-dns` as a `conf.d` default — and reapplies a running connection so its router DNS cannot return when resolved restarts. **`--check`** is read-only and needs no root: the policy in effect (file *and* live resolver), overriding drop-ins, `/etc/resolv.conf` on the stub, no per-link DNS, the hook, Cloudflare WARP in tunnel-only mode, and live proof — a lookup resolves, travels over TLS on port 853, and DNSSEC rejects `dnssec-failed.org`; exit 0 = hardened, 1 = a problem. A real run ends with the same check. `--ai-nta` adds a negative trust anchor for `ai.` where systemd-resolved rejects that zone (`--check` tells you when). Refuses to touch anything while `systemd-resolved` is not running, and creates `resolved.conf` where the distribution ships only `/usr/lib/systemd/resolved.conf`. `--dry-run` supported. Policy is overridable by environment: `PRIMARY_DNS`, `FALLBACK_DNS`, `DOMAINS`, `DNSSEC_MODE`, `DOT_MODE`. The `chattr +i` lock on `resolved.conf` is restored on every exit path, including a failure or a Ctrl-C mid-write. |
+| **`checkdns`** | One-screen status: which resolvers are live (annotated by provider), Cloudflare WARP state and **mode** (red unless `TunnelOnly`: WARP's other modes answer DNS themselves), Avahi/mDNS status, **Encrypted Client Hello** verification at both layers — the DNS `HTTPS` record carrying the ECHConfig, and a real `curl --ech hard` handshake — and the problems `harden-dns.sh --check` finds. |
 | **`dns-toggle`** | Flips `systemd-resolved` between a filtering resolver (AdGuard) and a security-filtering one (Cloudflare `1.1.1.2`), handling the `chattr +i` immutability lock around `resolved.conf` and restoring it afterwards. |
 | **`dns-status.sh`** | One-line current-resolver indicator, for status bars and tray applets. |
 | **`dns-tray`** | System tray applet: shows the active resolver and toggles it on click. Daemonizes cleanly so closing the shell does not kill it. Reports a failed toggle instead of announcing a success it cannot verify. |
@@ -373,7 +373,7 @@ Every layer this suite adds is a layer the portal needs to reach you through:
 | Layer | Why the portal fails |
 |---|---|
 | **Cloudflare WARP** | The tunnel carries your traffic straight past the portal. The portal never sees a request to intercept, so the login page never appears — you get a dead connection, not a redirect. **WARP must come down before you can log in.** |
-| **DNS-over-TLS** | The portal hijacks plain DNS to force you at its login page. It cannot touch an encrypted query, so the redirect never happens. |
+| **DNS-over-TLS** | The portal hijacks plain DNS to force you at its login page. It cannot touch an encrypted query, so the redirect never happens. (`harden-dns.sh --opportunistic` lets resolved fall back to plain DNS when port 853 is blocked, which is what a portal does — at the price of a possible downgrade.) |
 | **MAC randomization** | Every reconnect looks like a brand-new client, so the authorisation you just completed does not apply to you any more. You log in, you get dropped, you log in again. |
 | **`ipv4.ignore-auto-dns`** | The network's own resolver — the thing doing the redirecting — is discarded. |
 | **NM connectivity checking off** | NetworkManager never probes, so the desktop's "Sign in to network" prompt never fires. |
@@ -744,7 +744,7 @@ worth reporting.
 
 ### Is any of this safe to run on a production machine?
 
-`audit-dns.sh`, `netcheck`, `nettop`, `checkdns`, `dns-status.sh`,
+`audit-dns.sh`, `harden-dns.sh --check`, `netcheck`, `nettop`, `checkdns`, `dns-status.sh`,
 `proton-fallback status`, `persistcheck` (it writes only its own snapshot
 under `~/.local/state`), `panoptes-triage` and `wifi-recover.sh` (without `--repair`) make **no
 changes to the system**. Everything that writes says so; `harden-dns.sh`,
@@ -822,6 +822,7 @@ The short version — run this before opening a PR:
 shellcheck -S warning bin/*.sh bin/checkdns bin/dns-toggle bin/netcheck bin/netmaster bin/nettop \
   bin/netwatch bin/probesource bin/proton-fallback bin/warp-killswitch install.sh uninstall.sh
 ruff check --isolated bin/dns-tray bin/warp-tray
+bash tests/harden-dns-test.sh      # harden-dns.sh against a fixture tree; no root
 ```
 
 Both are clean on `main` and CI fails on any regression.

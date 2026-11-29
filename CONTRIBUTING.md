@@ -17,7 +17,7 @@ Use a VM, a spare box, or a machine you can walk over to and fix from a console.
 
 Know which half of the suite you are in:
 
-- **Read-only, safe anywhere:** `audit-dns.sh`, `checkdns`, `dns-status.sh`,
+- **Read-only, safe anywhere:** `audit-dns.sh`, `harden-dns.sh --check`, `checkdns`, `dns-status.sh`,
   `netcheck`, `nettop`, `probesource` (passive tactics), `proton-fallback
   status`/`state`, `persistcheck` (writes only its snapshot under
   `~/.local/state/panoptes`), `panoptes-triage`, `panoptes-deps.sh --check`, `proton-setup.sh
@@ -147,6 +147,16 @@ The block above collects into arrays where `lint.yml` builds a space-joined
 string and disables `SC2086` — same files, same gates. Arrays also survive being
 pasted into `zsh`, which does not word-split an unquoted `$var`; the string form
 selects nothing at all there and reports success.
+
+### Run the tests
+
+```bash
+bash tests/harden-dns-test.sh
+```
+
+`harden-dns.sh` runs against a fixture tree (`HARDEN_DNS_ROOT`) with `nmcli`,
+`resolvectl`, `systemctl`, `warp-cli`, `ss` and the attribute tools stubbed:
+nothing on your machine is read or changed, and it needs no root. CI runs it.
 
 ### Dry-run the writing tools
 

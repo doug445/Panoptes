@@ -10,7 +10,10 @@
 # is still the one we shipped, the kill-switch service pieces (via
 # `warp-killswitch uninstall`) and the tray sudoers rules. Touches nothing
 # else: no resolver settings are reverted. If you ran harden-dns.sh or
-# warp-killswitch down, undo those with their own commands first.
+# warp-killswitch down, undo those with their own commands first —
+# harden-dns.sh leaves /etc/NetworkManager/conf.d/00-resolved-dns.conf, the hook
+# /etc/NetworkManager/dispatcher.d/50-panoptes-dns and a locked resolved.conf
+# (backups beside each, *.bak.<time>).
 #
 # Usage:
 #   sudo ./uninstall.sh [--dry-run]

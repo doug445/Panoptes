@@ -46,6 +46,14 @@ checkdns() {
     if [[ -n "$warp_status" ]]; then
         printf "\e[0;94m%21s\e[0m %s\n" "Status:" "$warp_status"
         printf "\e[0;94m%21s\e[0m %s\n" "Network:" "$warp_network"
+        # WARP's other modes answer DNS themselves, behind resolved's back.
+        local warp_mode
+        warp_mode=$(timeout 8 warp-cli --accept-tos settings 2>/dev/null | sed -n 's/.*Mode:[[:space:]]*//p' | head -1)
+        if [[ "$warp_mode" == TunnelOnly ]]; then
+            printf "\e[0;94m%21s\e[0m \e[0;32mTunnelOnly\e[0m (DNS stays with systemd-resolved)\n" "Mode:"
+        elif [[ -n "$warp_mode" ]]; then
+            printf "\e[0;94m%21s\e[0m \e[0;31m%s\e[0m — WARP is handling DNS (fix: warp-setup.sh --mode tunnel_only)\n" "Mode:" "$warp_mode"
+        fi
     else
         printf "\e[0;94m%21s\e[0m \e[0;31mnot running\e[0m\n" "Status:"
     fi
@@ -82,6 +90,19 @@ checkdns() {
         printf "\e[0;94m%21s\e[0m \e[0;33mcurl lacks ECH support\e[0m (libcurl: %s)\n" "TLS ECH (curl):" "$(\curl -V | sed -n '1s/.*\(libcurl[^ ]*\).*/\1/p')"
     else
         printf "\e[0;94m%21s\e[0m \e[0;31mfailed\e[0m (verify in browser: defo.ie/ech-check.php)\n" "TLS ECH (curl):"
+    fi
+
+    # The whole policy, checked: harden-dns.sh --check (read-only, no root).
+    local hd
+    hd="$(dirname "$(readlink -f "$0")")/harden-dns.sh"
+    [[ -x "$hd" ]] || hd=$(command -v harden-dns.sh 2>/dev/null)
+    printf "\n\e[1mDNS hardening\e[0m\n"
+    if [[ -n "$hd" ]] && grep -q -- '--check' "$hd" 2>/dev/null; then
+        "$hd" --check --quiet 2>&1 | sed 's/^  /                      /'
+    elif [[ -n "$hd" ]]; then
+        printf "\e[0;94m%21s\e[0m \e[0;33m%s predates --check\e[0m — re-run install.sh\n" "Check:" "$hd"
+    else
+        printf "\e[0;94m%21s\e[0m harden-dns.sh not found\n" "Check:"
     fi
 }
 
