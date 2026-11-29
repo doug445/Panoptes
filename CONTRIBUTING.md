@@ -152,11 +152,15 @@ selects nothing at all there and reports success.
 
 ```bash
 bash tests/harden-dns-test.sh
+bash tests/proton-key-test.sh     # needs gpg, rpmbuild, rpmsign (Fedora: rpm-build, rpm-sign)
 ```
 
 `harden-dns.sh` runs against a fixture tree (`HARDEN_DNS_ROOT`) with `nmcli`,
 `resolvectl`, `systemctl`, `warp-cli`, `ss` and the attribute tools stubbed:
-nothing on your machine is read or changed, and it needs no root. CI runs it.
+nothing on your machine is read or changed, and it needs no root.
+`proton-key-test.sh` makes its own keys and a signed release package and runs
+`proton-setup.sh`'s run-time key check against them offline; it skips when the
+rpm tools are missing. CI runs both.
 
 ### Dry-run the writing tools
 

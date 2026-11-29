@@ -30,9 +30,11 @@
 #
 # No distribution packages Proton VPN. Proton runs an APT and an RPM
 # repository and publishes the app on Flathub. This tool adds the repository
-# with Proton's signing key pinned by fingerprint — on APT it also verifies
-# the signed InRelease, the Packages index and the release package hash
-# before anything is installed — then installs the packages.
+# with Proton's signing key verified — pinned by fingerprint for APT and for
+# Fedora 41-44, verified at run time for any later Fedora release (see
+# verify_release_key) — on APT it also verifies the signed InRelease, the
+# Packages index and the release package hash before anything is installed —
+# then installs the packages.
 #
 # Idempotent: every step checks the current state first and changes nothing
 # that is already right. A second run reports "unchanged" for each step and
@@ -50,7 +52,7 @@
 #   sudo ./proton-setup.sh --no-tray    skip the AppIndicator packages
 #   sudo ./proton-setup.sh --no-cli     skip the official CLI
 #   sudo ./proton-setup.sh --flatpak    install the Flathub build (com.protonvpn.www) instead
-#   sudo ./proton-setup.sh --trust-new-key  accept an unpinned Fedora release's key
+#   sudo ./proton-setup.sh --trust-new-key  accepted for old scripts; does nothing now
 #                                      unattended, once its uid checks out
 #   sudo ./proton-setup.sh --uninstall  remove the client, the CLI and the repository
 #
@@ -72,13 +74,11 @@ DEB_KEY_FPR=84B0D3492C76C9C6F5873C18EDA3E22630349F1C
 DEB_REPO=https://repo.protonvpn.com/debian
 DEB_KEYRING=/usr/share/keyrings/protonvpn-stable-archive-keyring.gpg   # what protonvpn-stable-release ships
 DEB_SOURCES=/etc/apt/sources.list.d/protonvpn-stable.sources
-# Proton signs EACH Fedora release's repository with its own key, so the pin
-# has to be per release. The uid says which: "Proton Technologies AG
-# (Fedora NN) <opensource@proton.me>". All four read from
-# repo.protonvpn.com and verified over a valid TLS chain on 2026-10-27.
-# An unlisted release is not trusted blindly: rpm_bootstrap fetches that
-# release's key, requires its uid to name the release, and asks before
-# importing it (--trust-new-key to accept unattended).
+# Proton signs EACH Fedora release's repository with its own key. These four
+# were read from repo.protonvpn.com and verified over a valid TLS chain on
+# 2026-10-27, and stay pinned. A later release needs no new entry here:
+# verify_release_key checks its key at run time, so a new Fedora works the
+# day Proton publishes it.
 rpm_key_fpr_for() {
     case "$1" in
         41) echo F20018AD1914638BC3B485F7413E4BA367FCBBBB ;;
@@ -106,7 +106,7 @@ ARCH_CLI="proton-vpn-cli"
 ARCH_TRAY="libappindicator-gtk3"
 
 # ------------------------------------------------------------------ arguments
-MODE=full; DRY=0; ASSUME_YES=0; TRAY=1; CLI=1; FLATPAK=0; TRUST_NEW_KEY=0
+MODE=full; DRY=0; ASSUME_YES=0; TRAY=1; CLI=1; FLATPAK=0
 for a in "$@"; do
     case "$a" in
         --check)     MODE=check ;;
@@ -116,7 +116,7 @@ for a in "$@"; do
         --no-tray)   TRAY=0 ;;
         --no-cli)    CLI=0 ;;
         --flatpak)   FLATPAK=1 ;;
-        --trust-new-key) TRUST_NEW_KEY=1 ;;
+        --trust-new-key) ;;   # keys are verified at run time now; kept so old invocations still work
         -h|--help)   usage; exit 0 ;;
         *) echo "proton-setup.sh: unknown option: $a" >&2; exit 2 ;;
     esac
@@ -207,6 +207,10 @@ key_created_of() {  # key_created_of FILE -> YYYY-MM-DD the primary key was made
 # `set -o pipefail`, because grep -q closes the pipe on the first match and
 # rpm dies of SIGPIPE. That read as "key not imported" on every box that had
 # one.
+imported_release_key() {  # the fingerprint of an imported Proton key naming this Fedora release, if any
+    rpm -q gpg-pubkey --qf '%{VERSION} %{SUMMARY}\n' 2>/dev/null \
+        | awk -v r="(Fedora ${VER_ID})" 'index($0, "Proton Technologies AG " r) {print toupper($1); exit}'
+}
 rpm_key_imported() {  # rpm_key_imported FINGERPRINT
     local f short have
     f=$(printf '%s' "$1" | tr 'A-F' 'a-f')
@@ -223,44 +227,70 @@ $short
     esac
     return 1
 }
-# No pinned fingerprint for this Fedora release: Proton mints a new key per
-# release, so a new Fedora always lands here first. Fetch it over HTTPS,
-# require the uid to name THIS release (a key for another release, or any
-# other uid, is refused outright), then show what is about to be trusted and
-# ask. Unattended runs refuse unless --trust-new-key was passed, so trust is
-# never widened silently. Prompts go to stderr; stdout is the fingerprint.
-adopt_new_fedora_key() {   # adopt_new_fedora_key BASEURL -> fingerprint
-    local base=$1 fpr uid
+# No pinned fingerprint for this Fedora release. Proton mints a key per release
+# and publishes it only in that release's repository: the keys carry no
+# cross-signature, and Proton's WKD and key server hold only the mailbox's keys
+# (checked 2026-11-29). That is the trust Proton's own .repo file extends with
+# gpgkey=; this is stricter than dnf's import of it:
+#   - fetched over HTTPS with a verified chain to repo.protonvpn.com;
+#   - exactly one primary key, a valid self-signature, not expired or revoked,
+#     RSA of at least 3072 bits or EdDSA;
+#   - a uid naming THIS release, or Proton's company uid;
+#   - proof of use: it verifies the release's own protonvpn-stable-release
+#     package, checked in a scratch rpm database.
+# A key this machine's rpm database already holds is accepted on the uid
+# check alone. Nothing is asked: a key that fails a check is refused.
+# Messages go to stderr; stdout is the fingerprint.
+verify_release_key() {   # verify_release_key BASEURL -> fingerprint
+    local base=$1 gh db pub fpr uid algo len name
+    gh="$TMP/gnupg-verify"; db="$TMP/rpmdb-verify"
+    { mkdir -p "$gh" && chmod 700 "$gh" && mkdir -p "$db"; } || die "cannot create a scratch keyring under $TMP"
     $CURL -o "$TMP/newkey.asc" "$base/public_key.asc" \
-        || die "no pinned key for Fedora $VER_ID, and $base/public_key.asc did not fetch"
-    fpr=$(key_fpr_of "$TMP/newkey.asc")
-    uid=$(key_uid_of "$TMP/newkey.asc")
-    [ -n "$fpr" ] || die "$base/public_key.asc is not a usable OpenPGP key"
-    # Proton is not consistent here: the Fedora 44 key names its release in the
-    # uid, while 41-43 and the Debian key all use the plain company uid. Accept
+        || die "no pinned key for Fedora $VER_ID, and $base/public_key.asc did not fetch$(client_untouched)"
+    # gpg drops a key whose self-signatures do not verify, so a bad key imports as nothing.
+    GNUPGHOME="$gh" gpg --batch --quiet --import "$TMP/newkey.asc" >/dev/null 2>&1 \
+        || die "$base/public_key.asc is not a valid OpenPGP key — refusing$(client_untouched)"
+    [ "$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | grep -c '^pub:')" = 1 ] \
+        || die "$base/public_key.asc does not hold exactly one valid key — refusing$(client_untouched)"
+    pub=$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | grep -m1 '^pub:')
+    case "$(printf '%s' "$pub" | cut -d: -f2)" in
+        e|r|i|d) die "the Fedora $VER_ID key is expired, revoked or invalid — refusing$(client_untouched)" ;;
+    esac
+    algo=$(printf '%s' "$pub" | cut -d: -f4); len=$(printf '%s' "$pub" | cut -d: -f3)
+    case "$algo" in
+        1) [ "${len:-0}" -ge 3072 ] || die "the Fedora $VER_ID key is RSA-$len, below 3072 bits — refusing$(client_untouched)" ;;
+        22) ;;
+        *) die "the Fedora $VER_ID key uses public-key algorithm $algo, not RSA or EdDSA — refusing$(client_untouched)" ;;
+    esac
+    fpr=$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
+    uid=$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '$1=="uid" && $2!="r"{print $10; exit}')
+    # Proton is not consistent here: the Fedora 44 and 45 keys name their release
+    # in the uid, while 41-43 and the Debian key use the plain company uid. Accept
     # either, but refuse a uid that names some OTHER release -- that means the
     # release directory is serving the wrong key.
     case "$uid" in
         "Proton Technologies AG (Fedora ${VER_ID}) <opensource@proton.me>") ;;
         "Proton Technologies AG <opensource@proton.me>") ;;
-        *) die "key at $base/public_key.asc carries uid '$uid', which is neither Proton's company uid nor Fedora ${VER_ID}'s — refusing" ;;
+        *) die "key at $base/public_key.asc carries uid '$uid', which is neither Proton's company uid nor Fedora ${VER_ID}'s — refusing$(client_untouched)" ;;
     esac
+    if rpm_key_imported "$fpr"; then
+        printf '  %s✓%s Fedora %s signing key %s — already in this machine'"'"'s rpm database\n' "$G" "$N" "$VER_ID" "$fpr" >&2
+        printf '%s' "$fpr"; return 0
+    fi
+    name=$($CURL "$base/protonvpn-stable-release/" 2>/dev/null | grep -oE 'protonvpn-stable-release-[0-9.]+-[0-9]+\.noarch\.rpm' | sort -uV | tail -1)
+    [ -n "$name" ] || die "no release package listed at $base/protonvpn-stable-release/ — cannot prove the key signs Fedora $VER_ID's repository$(client_untouched)"
+    $CURL -o "$TMP/proof-$name" "$base/protonvpn-stable-release/$name" || die "could not fetch $name$(client_untouched)"
+    rpmkeys --dbpath "$db" --define "_keyringpath $db/pubkeys/" --import "$TMP/newkey.asc" >/dev/null 2>&1 \
+        || die "rpm could not read the Fedora $VER_ID key — refusing$(client_untouched)"
+    rpmkeys --dbpath "$db" --define "_keyringpath $db/pubkeys/" -K "$TMP/proof-$name" 2>/dev/null | grep -q 'signatures OK' \
+        || die "$name is not signed by the key published beside it — refusing$(client_untouched)"
     {
-        printf '  %s!%s no pinned signing key for Fedora %s\n' "$Y" "$N" "$VER_ID"
-        printf '      uid         %s  %s[accepted]%s\n' "$uid" "$G" "$N"
+        printf '  %s✓%s Fedora %s signing key verified at run time (no pin needed)\n' "$G" "$N" "$VER_ID"
+        printf '      uid         %s\n' "$uid"
         printf '      fingerprint %s\n' "$fpr"
         printf '      created     %s\n' "$(key_created_of "$TMP/newkey.asc")"
+        printf '      signs       %s\n' "$name"
     } >&2
-    if [ "$TRUST_NEW_KEY" -eq 1 ]; then
-        printf '  %s✓%s trusting it (--trust-new-key)\n' "$G" "$N" >&2
-    elif { : </dev/tty; } 2>/dev/null; then
-        # /dev/tty always exists; only opening it proves there is a terminal.
-        printf 'Trust this key for Fedora %s? [y/N] ' "$VER_ID" >&2
-        local r; read -r r </dev/tty || r=n
-        case "$r" in [yY]*) ;; *) die "not trusted — nothing changed$(client_untouched)" ;; esac
-    else
-        die "refusing a new signing key with no terminal to ask at — verify the fingerprint above, then re-run with --trust-new-key$(client_untouched)"
-    fi
     printf '%s' "$fpr"
 }
 cli_version() {
@@ -301,7 +331,10 @@ report() {
             else warn "repository  not configured"; fi ;;
         fedora)
             if [ -f "$RPM_REPO_FILE" ]; then ok "repository  $RPM_REPO_FILE"; else warn "repository  not configured"; fi
-            if [ -z "$RPM_KEY_FPR" ]; then warn "signing key no pinned key for Fedora $VER_ID"
+            if [ -z "$RPM_KEY_FPR" ]; then
+                local rk; rk=$(imported_release_key)
+                if [ -n "$rk" ]; then ok "signing key imported (Fedora $VER_ID, $rk; verified at run time, not pinned)"
+                else warn "signing key not imported — a run verifies Fedora $VER_ID's key and imports it"; fi
             elif rpm_key_imported "$RPM_KEY_FPR"; then ok "signing key imported"
             else warn "signing key not imported"; fi ;;
     esac
@@ -425,12 +458,12 @@ rpm_bootstrap() {
     if [ -z "$RPM_KEY_FPR" ]; then
         if [ "$DRY" -eq 1 ]; then
             say "Importing Proton's RPM signing key"
-            printf '  %swould:%s fetch %s/public_key.asc, require uid %s, show its fingerprint and ask before trusting it\n' \
-                "$Y" "$N" "$base" "'Proton Technologies AG (Fedora ${VER_ID}) <opensource@proton.me>'"
+            printf '  %swould:%s fetch %s/public_key.asc and verify it at run time: HTTPS, one valid key, a uid naming Fedora %s, and it signs the release package\n' \
+                "$Y" "$N" "$base" "$VER_ID"
             return 0
         fi
         [ -n "$TMP" ] || TMP=$(mktemp -d)
-        RPM_KEY_FPR=$(adopt_new_fedora_key "$base") || exit 1
+        RPM_KEY_FPR=$(verify_release_key "$base") || exit 1
     fi
     local keyid; keyid=$(printf '%s' "$RPM_KEY_FPR" | tr 'A-F' 'a-f')
     if rpm_key_imported "$RPM_KEY_FPR"; then same "signing key gpg-pubkey-$keyid"

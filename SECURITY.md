@@ -103,11 +103,17 @@ programs. That is the interesting surface:
   root-owned directory chain is a finding, as is any way for a process running
   as the user to make the helper do something outside those nine paths.
 * **`proton-setup.sh` trusting the wrong thing.** Proton's signing keys are
-  pinned by fingerprint in the script; on APT the bootstrap must verify the
-  signed `InRelease`, the `Packages` hash and the release package hash before
-  `dpkg` runs, and refuse on any mismatch. A path that installs a package or a
-  repository without that chain, or that accepts a key whose fingerprint
-  differs, is a finding.
+  pinned by fingerprint in the script for APT and Fedora 41–44; on APT the
+  bootstrap must verify the signed `InRelease`, the `Packages` hash and the
+  release package hash before `dpkg` runs, and refuse on any mismatch. For a
+  later Fedora release, `verify_release_key` must refuse any key that is not
+  fetched over HTTPS, is not exactly one valid, unexpired key of at least
+  RSA-3072 or EdDSA, carries a uid naming another release, or does not verify
+  that release's `protonvpn-stable-release` package. A path that installs a
+  package or a repository without that chain, that accepts a key whose
+  fingerprint differs from a pin, or that gets a key past those checks, is a
+  finding. (The run-time check trusts `repo.protonvpn.com` the way Proton's
+  own `.repo` file does; there is no second channel for these keys.)
 * **`proton-fallback` raising Proton VPN over a live WARP.** The tool must
   park WARP (or refuse) before it connects; connecting with WARP's daemon
   running is the wedge the park exists to prevent. Likewise `warp-tray` must

@@ -108,6 +108,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: harden-dns.sh against a fixture tree
         run: bash tests/harden-dns-test.sh
+      - name: Install rpm tooling for the Proton key test
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+      - name: proton-setup.sh's run-time key check, offline
+        env:
+          PROTON_KEY_TEST_REQUIRE: "1"
+        run: bash tests/proton-key-test.sh
 
   license:
     name: license headers
