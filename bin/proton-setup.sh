@@ -176,6 +176,8 @@ rpm_installed() { rpm -q "$1" >/dev/null 2>&1; }
 arch_installed() { pacman -Q "$1" >/dev/null 2>&1; }
 flatpak_installed() { command -v flatpak >/dev/null 2>&1 && flatpak info "$FLATPAK_ID" >/dev/null 2>&1; }
 app_installed() { command -v protonvpn-app >/dev/null 2>&1 || flatpak_installed; }
+# For messages that stop before the package manager runs: say an existing install is unaffected.
+client_untouched() { if app_installed || command -v protonvpn >/dev/null 2>&1; then printf '; the Proton VPN client already installed is untouched'; fi; }
 cli_installed() { command -v protonvpn >/dev/null 2>&1 && protonvpn --help 2>/dev/null | grep -q 'Proton VPN command-line'; }
 pkg_installed() {  # pkg_installed NAME — per family
     case "$FAMILY" in
@@ -251,12 +253,13 @@ adopt_new_fedora_key() {   # adopt_new_fedora_key BASEURL -> fingerprint
     } >&2
     if [ "$TRUST_NEW_KEY" -eq 1 ]; then
         printf '  %s✓%s trusting it (--trust-new-key)\n' "$G" "$N" >&2
-    elif [ -e /dev/tty ]; then
+    elif { : </dev/tty; } 2>/dev/null; then
+        # /dev/tty always exists; only opening it proves there is a terminal.
         printf 'Trust this key for Fedora %s? [y/N] ' "$VER_ID" >&2
         local r; read -r r </dev/tty || r=n
-        case "$r" in [yY]*) ;; *) die "not trusted — nothing installed" ;; esac
+        case "$r" in [yY]*) ;; *) die "not trusted — nothing changed$(client_untouched)" ;; esac
     else
-        die "refusing a new signing key with no terminal to ask at — verify the fingerprint above, then re-run with --trust-new-key"
+        die "refusing a new signing key with no terminal to ask at — verify the fingerprint above, then re-run with --trust-new-key$(client_untouched)"
     fi
     printf '%s' "$fpr"
 }

@@ -257,8 +257,14 @@ if [ "$MODE" = all ] && [ "$PROTON" -eq 1 ] && [ "$DEPS" -eq 1 ]; then
     if [ -x "$SRC/proton-setup.sh" ]; then
         proton_args=()
         [ "$DRY" -eq 1 ] && proton_args+=(--dry-run)
-        "$SRC/proton-setup.sh" "${proton_args[@]+"${proton_args[@]}"}" || \
-            echo "  (Proton VPN not installed — proton-fallback and the tray's ProtonVPN items stay inert until it is)"
+        if ! "$SRC/proton-setup.sh" "${proton_args[@]+"${proton_args[@]}"}"; then
+            if command -v protonvpn-app >/dev/null 2>&1 || command -v protonvpn >/dev/null 2>&1 \
+                || flatpak info com.protonvpn.www >/dev/null 2>&1; then
+                echo "  (proton-setup.sh stopped early — the Proton VPN client already installed is unchanged)"
+            else
+                echo "  (Proton VPN not installed — proton-fallback and the tray's ProtonVPN items stay inert until it is)"
+            fi
+        fi
     else
         echo "proton-setup.sh not found in bin/; skipping the Proton VPN client" >&2
     fi
