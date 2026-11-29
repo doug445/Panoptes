@@ -5,6 +5,89 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.0] — 2026-11-29
+
+`harden-dns.sh --check`: the whole DNS policy, proven live — and a network
+joined later no longer takes its router's DNS.
+
+### Added
+
+- **`harden-dns.sh --check`**, read-only and without root. It checks the
+  policy in `resolved.conf` and in the running resolver (`resolvectl dnssec`
+  and `dnsovertls`), drop-ins that override it, `Domains=~.`, LLMNR and mDNS
+  off, `/etc/resolv.conf` on resolved's stub (the uplink file lets programs
+  bypass resolved and DNS-over-TLS), no per-link DNS servers, the
+  NetworkManager drop-in and dispatcher hook (owner, mode and SELinux label),
+  `ignore-auto-dns` on every connection whose network can push DNS (runtime
+  profiles of libvirt and containers are skipped), and Cloudflare WARP in
+  `TunnelOnly` mode with its DNS proxy (`127.0.2.x`) nowhere in the resolver.
+  Then live proof: a lookup resolves, a TLS connection to port 853 is open
+  after it, `dnssec-failed.org` is rejected, and a `.ai` name validates.
+  Exit 0 = hardened, 1 = a problem, 2 = usage. `--quiet` prints only
+  problems; `--no-live` skips the lookups. A real run ends with the same
+  check and exits with its result.
+- **`--opportunistic`**: `DNSSEC=allow-downgrade`, `DNSOverTLS=opportunistic`,
+  for machines that meet captive portals. Strict stays the default. The
+  policy is recorded in `resolved.conf`'s first line, so later runs and
+  `--check` keep it until `--strict` or `--opportunistic` says otherwise;
+  the environment still wins over both.
+- **`--ai-nta`**: a negative trust anchor for `ai.`, for systemd-resolved
+  builds that reject that zone's NSEC3 opt-out proof and so fail every
+  `.ai` name with DNSSEC on. Opt-in: openSUSE Leap 16.1's systemd 257
+  validates `.ai` without it. `--check` names the flag when it is needed.
+- **`checkdns`** shows WARP's mode, red unless `TunnelOnly`, and ends with
+  the problems `harden-dns.sh --check` finds.
+- **`tests/harden-dns-test.sh`**: 112 checks against a fixture tree with
+  `nmcli`, `resolvectl`, `systemctl`, `warp-cli`, `ss` and the attribute
+  tools stubbed. CI runs it, and lints `tests/` with the tools.
+
+### Fixed
+
+- **Networks joined after `harden-dns.sh` ran took their router's DNS.** It
+  wrote `ipv4/ipv6.ignore-auto-dns=true` under `[connection]` in a
+  NetworkManager drop-in, which NetworkManager does not accept as a
+  connection default: only connections that existed at the time were
+  covered. A dispatcher hook, `dispatcher.d/50-panoptes-dns`, now sets it on
+  every Wi-Fi and Ethernet profile as it comes up and drops what resolved
+  holds for the link.
+- **A router's DNS came back whenever systemd-resolved restarted.** A
+  connection that is up keeps the DNS it was handed, and NetworkManager
+  gives it to resolved again on every restart; changing the profile alone
+  does not hold. Both the run and the hook now reapply the running
+  connection (`nmcli device reapply`), never on the reapply event itself.
+- **With systemd-resolved not running, `harden-dns.sh` pointed
+  NetworkManager at it anyway**, leaving `/etc/resolv.conf` on a stub nobody
+  answers. It now changes nothing and prints the command that installs and
+  starts resolved on this distribution.
+- **Where the distribution ships only `/usr/lib/systemd/resolved.conf`**
+  (openSUSE Leap 16), `harden-dns.sh` said "does not exist — skipping" and
+  hardened nothing. It creates `/etc/systemd/resolved.conf`.
+- **Libvirt's bridge and tap profiles were rewritten** by the retrofit; they
+  are runtime profiles and are left alone.
+- **No failover in `DNS=`**: `FallbackDNS=` is only used when `DNS=` is
+  empty, never when its servers stop answering, so the default `DNS=` now
+  ends with Quad9, as `dns-toggle`'s always has; `FallbackDNS=` is Quad9 and
+  Cloudflare's security resolver.
+- New files are labelled with `restorecon` where SELinux is on, and
+  `harden-dns.sh` no longer runs
+  under `set -euo pipefail`: every step that matters is checked and named
+  when it fails.
+
+### Tested
+
+- On Fedora 45 (NetworkManager 1.58, systemd 262, SELinux enforcing,
+  Cloudflare WARP in tunnel-only mode), with the opportunistic policy: check,
+  dry run, apply, a second apply that changed nothing, `--check` without
+  root, the Wi-Fi profile set to accept router DNS and reconnected with only
+  the Panoptes hook in place (it refused the ISP's DNS), a resolved restart
+  (the DNS stayed gone), and `checkdns`.
+- On openSUSE Leap 16.1 in a VM (systemd 257, SELinux enforcing, no
+  systemd-resolved until installed): the refusal without resolved, strict,
+  then opportunistic, a new connection profile brought up under the hook,
+  and a reboot — `--check` clean after each, and the hook's SELinux label
+  correct. The hook's reapply step came after the VM run and was tested on
+  Fedora.
+
 ## [3.2.1] — 2026-11-23
 
 AIDE finding changes is no longer reported as a failed sensor.
