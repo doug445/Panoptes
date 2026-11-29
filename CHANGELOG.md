@@ -5,6 +5,29 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.3.1] — 2026-11-29
+
+Proton VPN's setup says what it did when it stops at the signing key.
+
+### Fixed
+
+- **"not trusted — nothing installed" on a machine that has Proton VPN.**
+  With no pinned signing key for the running Fedora release (Fedora 45 has
+  none yet), `proton-setup.sh` stops at the key on every run, and an
+  `install.sh` re-run then reported "Proton VPN not installed" although the
+  client was installed and untouched. Both messages now say nothing changed
+  and, when a client is present, that it is untouched.
+- **An unattended run took "no terminal" for "no".** The prompt was guarded
+  by `[ -e /dev/tty ]`, which is true even without a controlling terminal,
+  so the read failed and counted as declining. Opening the terminal is now
+  the test, and an unattended run gets the message that says to verify the
+  fingerprint and re-run with `--trust-new-key`.
+
+### Tested
+
+- On Fedora 45 with Proton VPN installed: under `install.sh` with no
+  terminal, and at a terminal answering no.
+
 ## [3.3.0] — 2026-11-29
 
 `harden-dns.sh --check`: the whole DNS policy, proven live — and a network
