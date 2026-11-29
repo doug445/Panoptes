@@ -247,11 +247,14 @@ verify_release_key() {   # verify_release_key BASEURL -> fingerprint
     { mkdir -p "$gh" && chmod 700 "$gh" && mkdir -p "$db"; } || die "cannot create a scratch keyring under $TMP"
     $CURL -o "$TMP/newkey.asc" "$base/public_key.asc" \
         || die "no pinned key for Fedora $VER_ID, and $base/public_key.asc did not fetch$(client_untouched)"
-    # gpg drops a key whose self-signatures do not verify, so a bad key imports as nothing.
-    GNUPGHOME="$gh" gpg --batch --quiet --import "$TMP/newkey.asc" >/dev/null 2>&1 \
-        || die "$base/public_key.asc is not a valid OpenPGP key — refusing$(client_untouched)"
-    [ "$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | grep -c '^pub:')" = 1 ] \
-        || die "$base/public_key.asc does not hold exactly one valid key — refusing$(client_untouched)"
+    # gpg drops a key whose self-signatures do not verify, so a bad key imports as
+    # nothing. Judge by what was imported: gpg's exit status for unusable input
+    # differs between releases (Ubuntu's 2.4 exits 0 on garbage).
+    local n
+    GNUPGHOME="$gh" gpg --batch --quiet --import "$TMP/newkey.asc" >/dev/null 2>&1
+    n=$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | grep -c '^pub:')
+    [ "$n" -ge 1 ] || die "$base/public_key.asc is not a valid OpenPGP key — refusing$(client_untouched)"
+    [ "$n" -eq 1 ] || die "$base/public_key.asc holds $n keys, expected one — refusing$(client_untouched)"
     pub=$(GNUPGHOME="$gh" gpg --batch --with-colons --list-keys 2>/dev/null | grep -m1 '^pub:')
     case "$(printf '%s' "$pub" | cut -d: -f2)" in
         e|r|i|d) die "the Fedora $VER_ID key is expired, revoked or invalid — refusing$(client_untouched)" ;;

@@ -111,7 +111,7 @@ case_ "a key that does not sign the release package"       "$T/spare.asc"   "$GO
 case_ "the right key, but the package signed by another"  "$T/good.asc"    "$SPAREPKG" "is not signed by the key published beside it"
 case_ "RSA below 3072 bits"                                "$T/weak.asc"    "$GOODPKG"  "below 3072 bits"
 case_ "an expired key"                                     "$T/stale.asc"   "$GOODPKG"  "expired, revoked or invalid"
-case_ "two keys in one file"                               "$T/two.asc"     "$GOODPKG"  "does not hold exactly one valid key"
+case_ "two keys in one file"                               "$T/two.asc"     "$GOODPKG"  "holds 2 keys, expected one"
 case_ "not a key at all"                                   "$T/garbage.asc" "$GOODPKG"  "is not a valid OpenPGP key"
 case_ "the key does not fetch"                             "$T/missing.asc" "$GOODPKG"  "did not fetch"
 case_ "the release package does not fetch"                 "$T/good.asc"    "$T/none.rpm" "could not fetch"
