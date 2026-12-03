@@ -264,6 +264,9 @@ if 'kde' in desktop:
         act_proton.setText(LABEL_PROTON_OFF if proton_on else LABEL_PROTON_ON)
 
     app = QApplication(sys.argv)
+    # SNI Title: Plasma sorts tray items by it, so the shared prefix keeps
+    # DNS and WARP side by side.
+    app.setApplicationDisplayName("Network Group: Warp")
     app.setQuitOnLastWindowClosed(False)
     icons = {p: QIcon(p) for p in ICONS}
     tray = QSystemTrayIcon()

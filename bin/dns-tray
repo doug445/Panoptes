@@ -98,6 +98,9 @@ if 'kde' in desktop:
             tray.setToolTip("Cloudflare 1.1.1.2 security — DoT")
 
     app = QApplication(sys.argv)
+    # SNI Title: Plasma sorts tray items by it, so the shared prefix keeps
+    # DNS and WARP side by side.
+    app.setApplicationDisplayName("Network Group: DNS")
     app.setQuitOnLastWindowClosed(False)
     home = os.path.expanduser('~')
     icon_ag = QIcon(f"{home}/.local/share/icons/adguard-green.svg")
