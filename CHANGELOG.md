@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.4.1] — 2026-12-03
+
+The DNS and WARP tray icons stay side by side.
+
+### Changed
+
+- **`dns-tray` and `warp-tray` are titled "Network Group: DNS" and
+  "Network Group: Warp".** Plasma sorts tray icons by title, and as
+  `dns-tray` and `warp-tray` other icons could sort between them.
+
 ## [3.4.0] — 2026-11-29
 
 A new Fedora release's Proton VPN key is verified at run time: no Panoptes
