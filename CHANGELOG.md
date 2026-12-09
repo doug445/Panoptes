@@ -5,6 +5,31 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.5.0] — 2026-12-09
+
+The DNS and WARP tray icons are "Network Group: DNS" and "Network Group:
+WARP" on every desktop, not only Plasma.
+
+### Changed
+
+- **The GTK trays carry the "Network Group:" names too.** 3.4.1 named the
+  icons only on Plasma. MATE's and Cinnamon's XApp status applets sort
+  icons by their XApp name, and XFCE's and tint2's trays by the icon
+  window's title; both were still `dns-tray` and `warp-tray`, so icons such
+  as `mintreport` and `nm-applet` sorted between them. The XApp name and the
+  window title are now "Network Group: DNS" and "Network Group: WARP". The
+  program name (`WM_CLASS`, and the XApp D-Bus name, which cannot hold a
+  `:`) is `network-group-dns` and `network-group-warp`.
+- **"Network Group: Warp" is now "Network Group: WARP"** on Plasma.
+
+### Known limits
+
+- LXQt's tray does not sort: icons appear in the order they start.
+- XFCE keeps the order in which it first saw each icon, newest first; the
+  status tray's properties reorder them.
+- tint2 (OpenBox) sorts by title only with `systray_sort = ascending`, the
+  setting in its stock `tint2rc`; its built-in default is start order.
+
 ## [3.4.1] — 2026-12-03
 
 The DNS and WARP tray icons stay side by side.
