@@ -49,6 +49,12 @@ if os.fork() > 0:
     sys.exit(0)
 os.setsid()
 
+# Every tray sorts its icons by name or title: the shared prefix keeps
+# the DNS and WARP icons side by side.
+TRAY_NAME = "Network Group: WARP"
+# The program name, for WM_CLASS and libxapp's D-Bus name: no ':' allowed.
+TRAY_PRGNAME = "network-group-warp"
+
 # Single-instance guard. Held open deliberately for the lifetime of the
 # process: closing this file releases the flock. Do not use a `with` block.
 _lock_fp = open(f"/run/user/{os.getuid()}/warp-tray.lock", "w")  # noqa: SIM115
@@ -264,9 +270,8 @@ if 'kde' in desktop:
         act_proton.setText(LABEL_PROTON_OFF if proton_on else LABEL_PROTON_ON)
 
     app = QApplication(sys.argv)
-    # SNI Title: Plasma sorts tray items by it, so the shared prefix keeps
-    # DNS and WARP side by side.
-    app.setApplicationDisplayName("Network Group: Warp")
+    # SNI Title: Plasma sorts tray items by it.
+    app.setApplicationDisplayName(TRAY_NAME)
     app.setQuitOnLastWindowClosed(False)
     icons = {p: QIcon(p) for p in ICONS}
     tray = QSystemTrayIcon()
@@ -309,7 +314,14 @@ else:
     # notification area still accepts.
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import GLib, Gtk
+    from gi.repository import GLib
+    # Before GTK starts. XFCE's and tint2's trays sort by the icon window's
+    # title, which GTK takes from the application name: libxapp's
+    # GtkStatusIcon fallback (every desktop without an XApp panel) is given
+    # no name of its own.
+    GLib.set_prgname(TRAY_PRGNAME)
+    GLib.set_application_name(TRAY_NAME)
+    from gi.repository import Gtk
     try:
         gi.require_version('XApp', '1.0')
         from gi.repository import XApp
@@ -376,7 +388,9 @@ else:
                 return
             left_click()
             later(1500)
-        icon = XApp.StatusIcon()
+        # MATE's and Cinnamon's XApp applets sort icons by this name; give it at
+        # construction so it is set before the icon goes on the bus.
+        icon = XApp.StatusIcon.new_with_name(TRAY_NAME)
         icon.connect("button-release-event", on_click)
         icon.set_secondary_menu(menu)
     else:

@@ -33,6 +33,12 @@ if os.fork() > 0:
     sys.exit(0)
 os.setsid()
 
+# Every tray sorts its icons by name or title: the shared prefix keeps
+# the DNS and WARP icons side by side.
+TRAY_NAME = "Network Group: DNS"
+# The program name, for WM_CLASS and libxapp's D-Bus name: no ':' allowed.
+TRAY_PRGNAME = "network-group-dns"
+
 CONF_FILE = '/etc/systemd/resolved.conf'
 
 def check_status():
@@ -98,9 +104,8 @@ if 'kde' in desktop:
             tray.setToolTip("Cloudflare 1.1.1.2 security — DoT")
 
     app = QApplication(sys.argv)
-    # SNI Title: Plasma sorts tray items by it, so the shared prefix keeps
-    # DNS and WARP side by side.
-    app.setApplicationDisplayName("Network Group: DNS")
+    # SNI Title: Plasma sorts tray items by it.
+    app.setApplicationDisplayName(TRAY_NAME)
     app.setQuitOnLastWindowClosed(False)
     home = os.path.expanduser('~')
     icon_ag = QIcon(f"{home}/.local/share/icons/adguard-green.svg")
@@ -122,7 +127,14 @@ else:
     # notification area still accepts.
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import GLib, Gtk
+    from gi.repository import GLib
+    # Before GTK starts. XFCE's and tint2's trays sort by the icon window's
+    # title, which GTK takes from the application name: libxapp's
+    # GtkStatusIcon fallback (every desktop without an XApp panel) is given
+    # no name of its own.
+    GLib.set_prgname(TRAY_PRGNAME)
+    GLib.set_application_name(TRAY_NAME)
+    from gi.repository import Gtk
     try:
         gi.require_version('XApp', '1.0')
         from gi.repository import XApp
@@ -157,7 +169,9 @@ else:
         def on_click(_icon, _x, _y, button, _time, _pos):
             if button == 1:
                 flip()
-        icon = XApp.StatusIcon()
+        # MATE's and Cinnamon's XApp applets sort icons by this name; give it at
+        # construction so it is set before the icon goes on the bus.
+        icon = XApp.StatusIcon.new_with_name(TRAY_NAME)
         icon.connect("button-release-event", on_click)
     else:
         pixbufs = {p: GdkPixbuf.Pixbuf.new_from_file_at_size(p, 22, 22)
