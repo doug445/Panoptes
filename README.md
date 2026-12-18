@@ -156,6 +156,7 @@ sudo ./install.sh
 Then:
 
 ```bash
+sudo harden-dns.sh    # turn on AdGuard DoT + DNSSEC (install.sh only copies it, it does not run it)
 checkdns              # resolver, WARP, mDNS and ECH status in one readout
 sudo audit-dns.sh     # what controls DNS here, and where a leak could get in
 netcheck              # interfaces, Wi-Fi band/bitrate, firewall, listening ports
