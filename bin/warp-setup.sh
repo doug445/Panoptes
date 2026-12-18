@@ -192,22 +192,46 @@ if [ "$MODE" = setmode ]; then
 fi
 
 # -------------------------------------------------------------------- install
+# Cloudflare's RPM repository is per release: /rpm/<major>/ (Fedora 43, 44,
+# RHEL 9, 10 ...). There is no unversioned /rpm/ tree, and a new Fedora goes
+# months before Cloudflare publishes for it, so $releasever 404s there. Probe
+# from this release downward and use the newest one that exists.
+rpm_release() {
+    local major=${VERSION_ID%%.*} v
+    [[ "$major" =~ ^[0-9]+$ ]] || return 1
+    for ((v = major; v > major - 6 && v > 0; v--)); do
+        if $CURL -fsI --max-time 10 \
+            "https://pkg.cloudflareclient.com/rpm/$v/repodata/repomd.xml" >/dev/null 2>&1; then
+            echo "$v"; return 0
+        fi
+    done
+    return 1
+}
+
 install_client() {
     if warp_installed; then ok "client already installed"; return 0; fi
     case "$FAMILY" in
         fedora)
             say "Adding Cloudflare's RPM repository"
+            local rel
+            rel=$(rpm_release) \
+                || die "Cloudflare publishes no RPM repository for release ${VERSION_ID:-?} or the five before it (see https://pkg.cloudflareclient.com/)"
+            if [ "$rel" != "${VERSION_ID%%.*}" ]; then
+                warn "Cloudflare has no packages for release ${VERSION_ID%%.*} yet: using the release $rel repository"
+            fi
             # Written by hand rather than fetched and piped to a shell: the file
-            # is four lines, and gpgcheck must be on with Cloudflare's own key.
+            # is short, and gpgcheck must be on with Cloudflare's own key.
             if [ "$DRY" -eq 1 ]; then
-                printf '  %swould:%s write %s\n' "$Y" "$N" "$REPO_RPM"
+                printf '  %swould:%s write %s (release %s)\n' "$Y" "$N" "$REPO_RPM" "$rel"
             else
                 $SUDO tee "$REPO_RPM" >/dev/null <<REPO
-[cloudflare-warp]
+[cloudflare-warp-stable]
 name=Cloudflare WARP
-baseurl=https://pkg.cloudflareclient.com/rpm
+baseurl=https://pkg.cloudflareclient.com/rpm/$rel
 enabled=1
+type=rpm
 gpgcheck=1
+repo_gpgcheck=1
 gpgkey=$PUBKEY
 REPO
                 ok "$REPO_RPM"
