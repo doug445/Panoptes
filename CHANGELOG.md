@@ -5,6 +5,29 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.6.0] — 2026-12-17
+
+Cloudflare WARP installs on Fedora again, including a Fedora release
+Cloudflare has not published packages for yet.
+
+### Changed
+
+- **`warp-setup.sh` uses Cloudflare's per-release RPM repository.** The
+  repository file pointed dnf at `pkg.cloudflareclient.com/rpm`, which does
+  not exist, so every install on the Fedora/RHEL family failed with 404s.
+  Cloudflare publishes one tree per release (`/rpm/43`, `/rpm/44`, `/rpm/9`,
+  `/rpm/10`), and a new Fedora goes months without one, so even Cloudflare's
+  own `$releasever` file 404s on Fedora 45. `warp-setup.sh` now probes from
+  this release downward, writes the newest one that exists, and says so when
+  it is not this release's. The file matches Cloudflare's own, with
+  `repo_gpgcheck` on as well as `gpgcheck`.
+
+### Documentation
+
+- **The Quick start names `sudo harden-dns.sh`.** `install.sh` copies it
+  but does not run it, so a fresh install left the resolver on the router's
+  plain DNS, with no AdGuard, DNS-over-TLS or DNSSEC.
+
 ## [3.5.0] — 2026-12-09
 
 The DNS and WARP tray icons are "Network Group: DNS" and "Network Group:
