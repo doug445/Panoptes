@@ -5,6 +5,25 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.6.1] — 2026-12-20
+
+`ech-build.sh` builds a working ECH curl again, and `checkdns` stops
+reporting a curl without ECH as a failed handshake.
+
+### Fixed
+
+- **`ech-build.sh` builds OpenSSL from upstream's `openssl-4.0.4`.** The
+  default was the `ECH-draft-13c` branch of `sftcd/openssl`, an OpenSSL
+  3.4-dev with the pre-merge ECH API (`SSL_ech_set1_echconfig`). curl now
+  looks for the merged API (`SSL_set1_ech_config_list`), so its configure
+  stopped with "--enable-ech ignored: No ECH support found". OpenSSL 4.0
+  carries ECH upstream. The prefix, the static linking and the overrides
+  (`OPENSSL_REPO`, `OPENSSL_BRANCH`) are unchanged.
+- **`checkdns` reads curl's error with a here-string.** `echo | grep -q`
+  under `pipefail` let grep's early exit SIGPIPE the echo, so a curl
+  without ECH was reported at random as "failed" instead of "curl lacks
+  ECH support".
+
 ## [3.6.0] — 2026-12-17
 
 Cloudflare WARP installs on Fedora again, including a Fedora release
