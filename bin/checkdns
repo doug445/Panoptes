@@ -86,7 +86,9 @@ checkdns() {
     
     if [[ $curl_exit -eq 0 ]]; then
         printf "\e[0;94m%21s\e[0m \e[0;32mworking\e[0m\n" "TLS ECH (curl):"
-    elif echo "$curl_err" | grep -qi "unknown\|unrecognized\|invalid option\|does not support this"; then
+    # Here-string, not echo|grep -q: under pipefail, grep -q exiting early can
+    # SIGPIPE the echo and make the test fail at random.
+    elif grep -qi "unknown\|unrecognized\|invalid option\|does not support this" <<<"$curl_err"; then
         printf "\e[0;94m%21s\e[0m \e[0;33mcurl lacks ECH support\e[0m (libcurl: %s)\n" "TLS ECH (curl):" "$(\curl -V | sed -n '1s/.*\(libcurl[^ ]*\).*/\1/p')"
     else
         printf "\e[0;94m%21s\e[0m \e[0;31mfailed\e[0m (verify in browser: defo.ie/ech-check.php)\n" "TLS ECH (curl):"
