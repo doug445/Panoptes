@@ -56,8 +56,8 @@ LC_ALL=C
 
 usage() { sed -n '/^# ech-build\.sh —/,/^[^#]/p' "$0" | sed -e '/^[^#]/d' -e 's/^# \?//'; }
 
-OPENSSL_REPO="${OPENSSL_REPO:-https://github.com/sftcd/openssl.git}"
-OPENSSL_BRANCH="${OPENSSL_BRANCH:-ECH-draft-13c}"
+OPENSSL_REPO="${OPENSSL_REPO:-https://github.com/openssl/openssl.git}"
+OPENSSL_BRANCH="${OPENSSL_BRANCH:-openssl-4.0.4}"
 OPENSSL_PREFIX="${OPENSSL_PREFIX:-/opt/openssl-ech}"
 CURL_REPO="${CURL_REPO:-https://github.com/curl/curl.git}"
 CURL_REF="${CURL_REF:-master}"
