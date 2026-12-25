@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Panoptes">
 <meta property="og:title" content="Panoptes: Linux Secure Network">
-<meta property="og:description" content="Twenty-three command-line tools: DNS leak auditing, DNSSEC and DoT, Encrypted Client Hello, a Cloudflare WARP kill-switch with Proton VPN parked-fallback, OpenSnitch and osquery for outbound control and persistence alerts, firewall-drop and ARP-spoof monitoring, Wi-Fi recovery.">
+<meta property="og:description" content="Twenty-four command-line tools: DNS leak auditing, DNSSEC and DoT, Encrypted Client Hello, a Cloudflare WARP kill-switch with Proton VPN parked-fallback, OpenSnitch and osquery for outbound control and persistence alerts, firewall-drop and ARP-spoof monitoring, Wi-Fi recovery.">
 <meta property="og:url" content="https://doug445.github.io/Panoptes/">
 <meta property="og:image" content="https://doug445.github.io/Panoptes/card.png">
 <meta property="og:image:width" content="1200">
@@ -29,7 +29,7 @@
       "description": "Linux network security suite: DNS leak auditing, DNSSEC and DNS-over-TLS enforcement, Encrypted Client Hello (an ECH-capable curl and ECH in every browser), a Cloudflare WARP tunnel with a verified kill-switch and self-healing watchdog, Proton VPN as a fallback tunnel with WARP parked underneath it, OpenSnitch outbound application firewall, an osquery persistence pack with on-demand listing and live alerts, firewalld/nftables drop monitoring, ARP-spoofing detection and Wi-Fi recovery.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Linux",
-      "softwareVersion": "3.6.0",
+      "softwareVersion": "3.8.0",
       "license": "https://opensource.org/licenses/MIT",
       "url": "https://doug445.github.io/Panoptes/",
       "downloadUrl": "https://github.com/doug445/Panoptes",
@@ -74,7 +74,7 @@
     <p class="eyebrow">Linux · systemd-resolved + NetworkManager · x86_64 and aarch64 · MIT</p>
     <h1>Linux Secure Network: private DNS, a WARP kill-switch with Proton VPN behind it, and an endpoint watch</h1>
     <p class="lede">
-      Twenty-three field-tested command-line tools, each written after a real outage that took
+      Twenty-four field-tested command-line tools, each written after a real outage that took
       hours to diagnose by hand. They audit everything that can set your DNS and show where a leak
       could get in. They enforce DNSSEC and DNS-over-TLS, build a curl that speaks Encrypted Client
       Hello and switch ECH on in every browser you have. They run Cloudflare WARP with a verified
@@ -89,7 +89,7 @@
       <a class="btn" href="#problems">Fix a specific problem</a>
     </div>
     <ul class="facts" aria-label="At a glance">
-      <li>v3.6.0</li><li>Free and open source</li><li>DNSSEC + DoT</li><li>ECH</li>
+      <li>v3.8.0</li><li>Free and open source</li><li>DNSSEC + DoT</li><li>ECH</li>
       <li>Cloudflare WARP + Proton VPN</li><li>OpenSnitch + osquery</li>
       <li>Fedora · Debian · Mint · Arch · openSUSE</li><li>Audited: 47 defects fixed in 3.0.0</li>
     </ul>
@@ -136,7 +136,7 @@ ech-browsers.sh       # turn on Encrypted Client Hello in every browser you have
 sudo warp-setup.sh    # Cloudflare WARP: repository, client, registration, kill-switch service
 proton-fallback on    # park WARP and bring Proton VPN up instead (sign in once first)
 persistcheck          # everything persistent or exposed right now, and what changed since last time</code></pre></div>
-<p>The installer copies the tools, installs dependencies after asking, installs the Proton VPN
+<p>The installer copies the tools and their man pages (<code>man harden-dns.sh</code>), installs dependencies after asking, installs the Proton VPN
   client and the endpoint pair (OpenSnitch, osquery) after asking, and wires the tray helpers with
   two pinned sudoers rules. Every installer and setup tool is idempotent: run it again and it
   reports <em>unchanged</em>. <code>audit-dns.sh</code>, <code>netcheck</code>,
@@ -151,7 +151,7 @@ persistcheck          # everything persistent or exposed right now, and what cha
     <tr><td><strong>Tunnel</strong></td><td><code>warp-setup.sh</code>, <code>warp-killswitch</code>, <code>proton-setup.sh</code>, <code>proton-fallback</code>, <code>warp-tray</code></td><td>Cloudflare WARP set up in tunnel-only mode. A kill-switch that tears WARP down to nothing and proves plain internet works, rebuilds it with a verified tunnel or rolls back, heals a dead tunnel from a watchdog, and <em>parks</em> the stack so Proton VPN can take the network without wedging it. The official Proton VPN client installed from Proton's repository with the signing key pinned; <code>proton-fallback</code> drives it. One tray icon for all of it: green W, red W, orange W parked, yellow circle with a black P for Proton VPN.</td></tr>
     <tr><td><strong>Endpoint</strong></td><td><code>endpoint-setup.sh</code>, <code>persistcheck</code>, <code>persistwatch</code></td><td>The Linux counterpart of LuLu, KnockKnock and BlockBlock. OpenSnitch asks before any program's first outbound connection, with the suite's own daemons pre-approved. osquery, from its own repository with the key pinned, runs a persistence pack: units in admin paths, cron, autostart, kernel modules, SSH keys, sudoers, setuid binaries, exposed listeners, deleted-binary processes, hook-file hashes. <code>persistcheck</code> lists it all with what changed since last time; <code>persistwatch</code> notifies the moment a row appears.</td></tr>
     <tr><td><strong>ECH</strong></td><td><code>ech-build.sh</code>, <code>ech-browsers.sh</code></td><td>Builds an ECH-capable curl into its own prefix, statically, so no other program picks up the development TLS stack, and verifies it with a real <code>--ech hard</code> handshake. Enables ECH and the secure DNS it needs in every Firefox- and Chromium-family browser, native, Flatpak or Snap, and restores your previous settings on <code>--revert</code>. Never touches Tor Browser or Mullvad Browser.</td></tr>
-    <tr><td><strong>Watch</strong></td><td><code>netwatch</code>, <code>nettop</code>, <code>netcheck</code>, <code>probesource</code></td><td>Desktop alerts for firewalld drops, new inbound connections and a gateway whose identity changes on the same network. LAN and WAN hosts with vendors. A full interface, Wi-Fi, firewall and listening-port readout. Investigation of any address, passive first.</td></tr>
+    <tr><td><strong>Watch</strong></td><td><code>netwatch</code>, <code>nettop</code>, <code>netcheck</code>, <code>probesource</code>, <code>panoptes-triage</code></td><td>Desktop alerts for firewalld drops, new inbound connections and a gateway whose identity changes on the same network. LAN and WAN hosts with vendors. A full interface, Wi-Fi, firewall and listening-port readout. Investigation of any address, passive first. One timeline of what every sensor on the machine saw.</td></tr>
     <tr><td><strong>Repair</strong></td><td><code>netmaster</code>, <code>wifi-recover.sh</code>, <code>panoptes-deps.sh</code></td><td>The master network repair tool: diagnose, a repair ladder that stops when the internet is back, captive-portal mode and its exact reversal, panic and undo with a journal that replays in reverse. Wi-Fi diagnosis that changes nothing unless you pass <code>--repair</code>. A dependency resolver that knows dnf, apt, pacman, zypper and apk.</td></tr>
   </tbody>
 </table></div>
