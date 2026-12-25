@@ -333,9 +333,13 @@ dns_ok() { timeout 8 resolvectl query -t A cloudflare.com >/dev/null 2>&1; }
 # fail DNSSEC with 'failed-auxiliary' and resolved CACHES the failure, which
 # reads as "no internet". Flush, and drop the per-server feature grades learned
 # over the old transport so DoT/DNSSEC get re-probed.
+# Lookups that timed out during the transition also moved resolved down its
+# DNS= list, and neither call above moves it back: harden-dns.sh's
+# panoptes-dns-primary does, once the first server answers (absent, a no-op).
 flush_resolver() {
     timeout 8 resolvectl flush-caches >/dev/null 2>&1
     timeout 8 resolvectl reset-server-features >/dev/null 2>&1
+    systemctl start --no-block panoptes-dns-primary.service >/dev/null 2>&1 || true
 }
 
 dns_fix() {
@@ -651,11 +655,17 @@ purge_cmd() {
 sleep_pre() {
     TAG="warp-killswitch[sleep]"
     is_killed && return 0
-    if [ "$(warp_status)" = Connected ]; then
-        : > "$RUN_DIR/reconnect-after-resume"
-        log "suspend: disconnecting WARP cleanly"
-        timeout 10 warp-cli --accept-tos disconnect >/dev/null 2>&1
-    fi
+    # Sleep hooks run after logind's PrepareForSleep, by which time
+    # NetworkManager has taken the link down and WARP is already reconnecting:
+    # "Connecting" here means it was up. Only a WARP that was off stays off.
+    local st
+    st=$(warp_status)
+    case "$st" in
+        Disconnected*|unreachable|"Registration Missing"*) return 0 ;;
+    esac
+    : > "$RUN_DIR/reconnect-after-resume"
+    log "suspend: disconnecting WARP cleanly (status: $st)"
+    timeout 10 warp-cli --accept-tos disconnect >/dev/null 2>&1
     return 0
 }
 
@@ -669,7 +679,7 @@ sleep_post() {
     # moment the hook returns, so a backgrounded subshell never runs. Hand the
     # delayed reconnect to a transient unit; fall back to doing it inline.
     if ! systemd-run --quiet --collect --no-block --unit=warp-killswitch-resume --on-active=2 \
-            /bin/bash -c 'timeout 20 warp-cli --accept-tos connect >/dev/null 2>&1; sleep 6; timeout 8 resolvectl flush-caches; timeout 8 resolvectl reset-server-features; command -v nmcli >/dev/null 2>&1 && timeout 20 nmcli networking connectivity check' >/dev/null 2>&1; then
+            /bin/bash -c 'timeout 20 warp-cli --accept-tos connect >/dev/null 2>&1; sleep 6; timeout 8 resolvectl flush-caches; timeout 8 resolvectl reset-server-features; systemctl start --no-block panoptes-dns-primary.service >/dev/null 2>&1; command -v nmcli >/dev/null 2>&1 && timeout 20 nmcli networking connectivity check' >/dev/null 2>&1; then
         sleep 2; $WARP connect >/dev/null 2>&1; flush_resolver; nm_refresh
     fi
     return 0
