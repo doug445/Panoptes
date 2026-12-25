@@ -50,14 +50,18 @@
 #                    ignore-auto-dns as a conf.d default) and drops what
 #                    resolved holds for the link
 #   systemd-resolved resolved.conf with the policy, locked with chattr +i
-#                    (--no-lock leaves it writable)
+#                    (--no-lock leaves it writable); panoptes-dns-primary.timer,
+#                    which moves resolved back to the first DNS= server once it
+#                    answers again: resolved moves down the list after one
+#                    timed-out query (a resume, a roam) and never moves back
 #   --ai-nta         a negative trust anchor for the ai. zone: systemd-resolved
 #                    rejects the zone's NSEC3 opt-out proofs, so every .ai name
 #                    fails with DNSSEC on. --check tells you when you need it.
 #
 # --check is read-only and needs no root. It checks the configuration and the
 # live resolver: the policy in effect, overrides, /etc/resolv.conf on the stub,
-# no per-link DNS, the dispatcher hook, Cloudflare WARP in tunnel-only mode, and
+# no per-link DNS, which server is answering, the return-to-first-server timer,
+# the dispatcher hook, Cloudflare WARP in tunnel-only mode, and
 # — unless --no-live — that a lookup resolves, travels over TLS on port 853,
 # and that DNSSEC rejects dnssec-failed.org. Exit 0 = hardened, 1 = a problem,
 # 2 = usage. --quiet prints only problems and the summary.
@@ -102,6 +106,10 @@ CONF="$R/etc/systemd/resolved.conf"
 DROPIN="$R/etc/NetworkManager/conf.d/00-resolved-dns.conf"
 DISPATCHER="$R/etc/NetworkManager/dispatcher.d/50-panoptes-dns"
 NTA="$R/etc/dnssec-trust-anchors.d/panoptes-ai.negative"
+PRIMARY_UNIT=panoptes-dns-primary
+PRIMARY_HELPER="$R/usr/local/libexec/panoptes-dns-primary"
+PRIMARY_SERVICE="$R/etc/systemd/system/$PRIMARY_UNIT.service"
+PRIMARY_TIMER="$R/etc/systemd/system/$PRIMARY_UNIT.timer"
 RESOLV="$R/etc/resolv.conf"
 RESOLVED_DROPIN_DIRS="$R/etc/systemd/resolved.conf.d $R/run/systemd/resolved.conf.d $R/usr/local/lib/systemd/resolved.conf.d $R/usr/lib/systemd/resolved.conf.d"
 NTA_DIRS="$R/etc/dnssec-trust-anchors.d $R/run/dnssec-trust-anchors.d $R/usr/local/lib/dnssec-trust-anchors.d $R/usr/lib/dnssec-trust-anchors.d"
@@ -215,6 +223,95 @@ exit 0
 EOF
 }
 
+primary_helper_text(){
+  cat <<'EOF'
+#!/bin/sh
+# Installed by Panoptes harden-dns.sh — https://github.com/doug445/Panoptes
+# SPDX-License-Identifier: MIT
+#
+# systemd-resolved moves to the next DNS= server whenever a query times out —
+# after a resume, a Wi-Fi roam or a VPN reconnect — and never moves back, so a
+# few seconds offline leave it on the last-resort server until it restarts.
+# panoptes-dns-primary.timer runs this every minute. When resolved is on a
+# later server and the first one answers again (a TLS handshake with a valid
+# certificate under DNS-over-TLS, a TCP connection otherwise), it reloads
+# resolved, which starts again from the first server. Otherwise it changes
+# nothing and prints nothing.
+status=$(resolvectl status 2>/dev/null) || exit 0
+# The Global section ends at the first "Link" header.
+cur=$(printf '%s\n' "$status" | sed -n '/^Link /q; s/^[[:space:]]*Current DNS Server:[[:space:]]*//p' | head -1)
+first=$(resolvectl dns 2>/dev/null | sed -n 's/^Global:[[:space:]]*//p' | head -1 | awk '{print $1}')
+[ -n "$cur" ] && [ -n "$first" ] && [ "$cur" != "$first" ] || exit 0
+
+# ADDRESS[:PORT][%IFACE][#NAME], IPv6 in brackets when it carries a port.
+addr=$first sni='' port=''
+case "$addr" in *'#'*) sni=${addr#*#}; addr=${addr%%#*} ;; esac
+case "$addr" in
+  \[*\]:*) port=${addr##*]:}; addr=${addr#\[}; addr=${addr%%]*} ;;
+  \[*\])   addr=${addr#\[}; addr=${addr%]} ;;
+  *:*:*)   ;;
+  *:*)     port=${addr##*:}; addr=${addr%:*} ;;
+esac
+addr=${addr%%\%*}
+dot=$(resolvectl dnsovertls 2>/dev/null | sed -n 's/^Global:[[:space:]]*//p' | head -1)
+if [ "$dot" = no ]; then port=${port:-53}; else port=${port:-853}; fi
+case "$addr" in *:*) hp="[$addr]:$port" ;; *) hp="$addr:$port" ;; esac
+
+answers(){
+  if [ "$dot" != no ] && command -v openssl >/dev/null 2>&1; then
+    if [ -n "$sni" ]; then
+      timeout 8 openssl s_client -connect "$hp" -servername "$sni" -verify_hostname "$sni" -verify_return_error </dev/null >/dev/null 2>&1
+    else
+      timeout 8 openssl s_client -connect "$hp" -verify_ip "$addr" -verify_return_error </dev/null >/dev/null 2>&1
+    fi
+  elif command -v bash >/dev/null 2>&1; then
+    # shellcheck disable=SC2016  # $1 and $2 are bash's, passed below
+    timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$addr" "$port" 2>/dev/null
+  else
+    return 1
+  fi
+}
+answers || exit 0
+echo "resolved is on $cur, but $first answers again: reloading systemd-resolved to return to it"
+systemctl reload-or-restart systemd-resolved
+EOF
+}
+
+primary_service_text(){
+  cat <<'EOF'
+# Installed by Panoptes harden-dns.sh — https://github.com/doug445/Panoptes
+[Unit]
+Description=Panoptes: return systemd-resolved to its first DNS server
+Documentation=https://github.com/doug445/Panoptes
+After=systemd-resolved.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/panoptes-dns-primary
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+EOF
+}
+
+primary_timer_text(){
+  cat <<'EOF'
+# Installed by Panoptes harden-dns.sh — https://github.com/doug445/Panoptes
+[Unit]
+Description=Panoptes: keep systemd-resolved on its first DNS server
+Documentation=https://github.com/doug445/Panoptes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
 resolved_text(){
   cat <<EOF
 $MARKER_PREFIX DNSSEC=$DNSSEC_MODE DNSOverTLS=$DOT_MODE
@@ -256,6 +353,19 @@ selinux_label_ok(){  # 0 when SELinux is off or the file carries the policy's ty
   [ -z "$want" ] || [ "$want" = "$have" ]
 }
 fix_label(){ [ -z "$R" ] && command -v restorecon >/dev/null 2>&1 && restorecon -F "$1" 2>/dev/null; return 0; }
+put_owned(){  # put_owned TEXT_FUNCTION PATH MODE — install a file harden-dns.sh owns; returns 0 if it changed
+  "$1" > "$TMPD/owned" || die "cannot write a temporary file"
+  if [ -f "$2" ] && cmp -s "$TMPD/owned" "$2" && [ "$(stat -c %a "$2" 2>/dev/null)" = "${3#0}" ] && selinux_label_ok "$2"; then
+    ok "already in place: $2"; return 1
+  fi
+  say "installing $2"
+  if [ -f "$2" ] && ! cmp -s "$TMPD/owned" "$2"; then
+    do_or_say cp -a "$2" "$2.bak.$(date -u +%Y%m%dT%H%M%SZ)" || die "cannot back up $2"
+  fi
+  do_or_say install -D -m "$3" "$TMPD/owned" "$2" || die "cannot write $2"
+  [ "$DRY_RUN" -eq 1 ] || fix_label "$2"
+  return 0
+}
 ai_nta_present(){
   local d f
   for d in $NTA_DIRS; do
@@ -276,12 +386,15 @@ scope_lines(){  # resolvectl SUBCOMMAND, one "Scope: values" line per scope
     END { if (line != "") print line }'
 }
 global_value(){ scope_lines "$1" | sed -n 's/^Global:[[:space:]]*//p' | head -1; }
+current_server(){  # the global "Current DNS Server" (empty before the first lookup)
+  resolvectl status 2>/dev/null | sed -n '/^Link /q; s/^[[:space:]]*Current DNS Server:[[:space:]]*//p' | head -1
+}
 wcli(){ timeout 8 warp-cli --accept-tos "$@" 2>/dev/null; }
 
 # --- the check -------------------------------------------------------------------
 run_check(){
   FAILS=0; WARNS=0
-  local v servers s link rest out rc i
+  local v servers s cur link rest out rc i
 
   bold "policy: $POLICY_NAME (DNSSEC=$DNSSEC_MODE, DNSOverTLS=$DOT_MODE — $POLICY_FROM)"
 
@@ -339,6 +452,10 @@ run_check(){
     else
       c_ok "global servers: $v"
       case " $v " in *" 127.0.2."*) c_fail "WARP's DNS proxy (127.0.2.x) is a global server — WARP is handling DNS" ;; esac
+      s=${v%% *}; cur=$(current_server)
+      if [ -z "$cur" ]; then :
+      elif [ "$cur" = "$s" ]; then c_ok "answering from the first server, $s"
+      else c_warn "answering from $cur, not the first server $s — resolved moves down a server when a query times out; $PRIMARY_UNIT.timer moves it back within a minute of $s answering"; fi
     fi
     while IFS= read -r line; do
       link=$(printf '%s\n' "$line" | sed -n 's/^Link [0-9]* (\(.*\)):.*/\1/p')
@@ -359,6 +476,22 @@ run_check(){
     else c_ok "/etc/resolv.conf points at the stub 127.0.0.53"; fi
   else
     c_fail "/etc/resolv.conf is missing"
+  fi
+
+  bold "return to the first server"
+  if cmp -s <(primary_helper_text) "$PRIMARY_HELPER" && [ -x "$PRIMARY_HELPER" ] \
+     && cmp -s <(primary_service_text) "$PRIMARY_SERVICE" && cmp -s <(primary_timer_text) "$PRIMARY_TIMER"; then
+    if [ -z "$R" ] && [ "$(stat -c %U "$PRIMARY_HELPER" 2>/dev/null)" != root ]; then
+      c_fail "$PRIMARY_HELPER is not owned by root"
+    elif ! selinux_label_ok "$PRIMARY_HELPER"; then
+      c_fail "$PRIMARY_HELPER has the wrong SELinux label — run: sudo restorecon -F $PRIMARY_HELPER"
+    elif ! systemctl is-enabled --quiet "$PRIMARY_UNIT.timer" 2>/dev/null || ! systemctl is-active --quiet "$PRIMARY_UNIT.timer" 2>/dev/null; then
+      c_fail "$PRIMARY_UNIT.timer is not enabled and running — after an outage resolved stays on a later server"
+    else
+      c_ok "$PRIMARY_UNIT.timer moves resolved back to the first server after an outage"
+    fi
+  else
+    c_fail "$PRIMARY_UNIT helper or units missing or changed — after an outage resolved stays on a later server"
   fi
 
   if [ "$SKIP_NM" -eq 0 ]; then
@@ -587,6 +720,23 @@ if [ "$SKIP_RESOLVED" -eq 0 ]; then
       do_or_say chattr +i "$CONF" || warn "could not lock $CONF (chattr +i): the filesystem may not support it"
     fi
     CONF_LOCKED_BY_US=0
+  fi
+
+  # resolved moves down DNS= after one timed-out query and never moves back up:
+  # without this, a resume or a Wi-Fi roam leaves it on the last-resort server.
+  bold "return to the first server ($PRIMARY_UNIT.timer)"
+  UNITS_CHANGED=0
+  put_owned primary_helper_text "$PRIMARY_HELPER" 0755 || true
+  put_owned primary_service_text "$PRIMARY_SERVICE" 0644 && UNITS_CHANGED=1
+  put_owned primary_timer_text "$PRIMARY_TIMER" 0644 && UNITS_CHANGED=1
+  if [ "$UNITS_CHANGED" -eq 1 ]; then
+    do_or_say systemctl daemon-reload || warn "systemctl daemon-reload failed"
+  fi
+  if [ "$UNITS_CHANGED" -eq 0 ] && systemctl is-enabled --quiet "$PRIMARY_UNIT.timer" 2>/dev/null \
+     && systemctl is-active --quiet "$PRIMARY_UNIT.timer" 2>/dev/null; then
+    ok "$PRIMARY_UNIT.timer enabled and running"
+  else
+    do_or_say systemctl enable --now "$PRIMARY_UNIT.timer" || warn "could not enable $PRIMARY_UNIT.timer"
   fi
 fi
 

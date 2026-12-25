@@ -9,7 +9,7 @@
 # tests/harden-dns-test.sh — harden-dns.sh against a fixture tree.
 #
 # Every file path harden-dns.sh touches is prefixed with HARDEN_DNS_ROOT, and
-# nmcli, resolvectl, systemctl, warp-cli, ss, lsattr, chattr and id are stubs
+# nmcli, resolvectl, systemctl, warp-cli, ss, lsattr, chattr, openssl and id are stubs
 # that read and write a state directory. Nothing on the machine running the
 # test is read or changed; no root needed.
 #
@@ -35,9 +35,12 @@ stub id 'if [ "$1" = -u ]; then cat "$ST/uid" 2>/dev/null || echo 0; else /usr/b
 stub systemctl '
 case "$1" in
   is-active) u=${!#}; [ -e "$ST/active.$u" ] ;;
-  restart) echo "systemctl restart $2" >> "$ST/log" ;;
+  is-enabled) u=${!#}; [ -e "$ST/enabled.$u" ] ;;
+  restart|reload-or-restart|daemon-reload) echo "systemctl $*" >> "$ST/log" ;;
+  enable) echo "systemctl $*" >> "$ST/log"; u=${!#}; touch "$ST/enabled.$u"; [ "$2" = --now ] && touch "$ST/active.$u"; exit 0 ;;
   *) exit 0 ;;
 esac'
+stub openssl 'echo "openssl $*" >> "$ST/log"; [ -e "$ST/openssl-ok" ]'
 stub lsattr 'if [ -e "$ST/immutable" ]; then echo "----i---------e------- $1"; else echo "--------------e------- $1"; fi'
 stub chattr '
 echo "chattr $1" >> "$ST/log"
@@ -52,6 +55,7 @@ case "$1" in
 esac'
 stub resolvectl '
 case "$1" in
+  status) cat "$ST/status" 2>/dev/null ;;
   dnssec) cat "$ST/dnssec" ;;
   dnsovertls) cat "$ST/dot" ;;
   dns)
@@ -142,7 +146,9 @@ echo "== apply, strict (the default)"
 echo 1000 > "$ST/uid"; run; rc_is 1 "apply refuses without root"; has "must run as root" "says why"; rm -f "$ST/uid"
 run --dry-run
 rc_is 0 "dry run"
-if grep -q DNSSEC "$ROOT/etc/systemd/resolved.conf" || [ -e "$ROOT/etc/NetworkManager/dispatcher.d/50-panoptes-dns" ]; then bad "dry run wrote files"; else ok "dry run wrote no files"; fi
+if grep -q DNSSEC "$ROOT/etc/systemd/resolved.conf" || [ -e "$ROOT/etc/NetworkManager/dispatcher.d/50-panoptes-dns" ] \
+   || [ -e "$ROOT/usr/local/libexec/panoptes-dns-primary" ] || [ -e "$ROOT/etc/systemd/system/panoptes-dns-primary.timer" ]; then bad "dry run wrote files"; else ok "dry run wrote no files"; fi
+not_logged "systemctl enable" "dry run enabled no timer"
 not_logged "nmcli modify" "dry run modified no connection"
 run
 rc_is 0 "apply then verify passes"
@@ -161,6 +167,13 @@ not_logged "nmcli modify u-lo" "loopback not modified"
 logged "nmcli reapply wlp3s0" "the live link reapplied, so NetworkManager stops pushing router DNS"
 logged "systemctl restart systemd-resolved" "resolved restarted"
 logged "nmcli reload conf,dns-rc" "NetworkManager reloaded"
+H="$ROOT/usr/local/libexec/panoptes-dns-primary"
+[ -x "$H" ] && ok "return-to-first-server helper installed executable" || bad "helper missing"
+[ "$(stat -c %a "$ROOT/etc/systemd/system/panoptes-dns-primary.timer" 2>/dev/null)" = 644 ] && [ -f "$ROOT/etc/systemd/system/panoptes-dns-primary.service" ] \
+  && ok "service and timer installed" || bad "service or timer missing"
+grep -qx 'OnUnitActiveSec=1min' "$ROOT/etc/systemd/system/panoptes-dns-primary.timer" && ok "timer runs every minute" || bad "timer interval"
+logged "systemctl daemon-reload" "systemd reloaded for the new units"
+logged "systemctl enable --now panoptes-dns-primary.timer" "timer enabled and started"
 
 echo "== apply again: idempotent"
 : > "$ST/log"; run
@@ -168,6 +181,8 @@ rc_is 0 "second run"
 not_logged "systemctl restart" "no restart"
 not_logged "nmcli modify" "no connection modified"
 not_logged "chattr" "lock untouched"
+not_logged "systemctl daemon-reload" "units untouched"
+not_logged "systemctl enable" "timer already running, left alone"
 has "resolved.conf already in desired state" "says so"
 
 echo "== reapply refused: fall back to resolvectl"
@@ -266,6 +281,54 @@ mkdir -p "$T/failbin"; printf '#!/usr/bin/env bash\nexit 1\n' > "$T/failbin/inst
 PATH="$T/failbin:$PATH" run --skip-nm --no-live
 rc_is 1 "install failure is fatal"; has "cannot write" "says what failed"
 [ -e "$ST/immutable" ] && ok "resolved.conf relocked after the failure" || bad "left unlocked"
+
+echo "== check: return to the first server"
+fresh; run --no-live >/dev/null 2>&1
+printf 'Global: 94.140.14.14#dns.adguard-dns.com 94.140.15.15#dns.adguard-dns.com\n        9.9.9.9#dns.quad9.net\nLink 2 (wlp3s0):\n' > "$ST/dns"
+STATUS_HEAD='Global\n           Protocols: -LLMNR -mDNS +DNSOverTLS DNSSEC=yes/supported\n'
+STATUS_LINK='Link 2 (wlp3s0)\n    Current Scopes: none\n  Current DNS Server: 192.168.1.1\n'
+printf "$STATUS_HEAD"'  Current DNS Server: 94.140.14.14#dns.adguard-dns.com\n'"$STATUS_LINK" > "$ST/status"
+run --check --no-live; rc_is 0 "on the first server"; has "answering from the first server, 94.140.14.14#dns.adguard-dns.com" "named"
+has "panoptes-dns-primary.timer moves resolved back" "timer reported"
+printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9#dns.quad9.net\n'"$STATUS_LINK" > "$ST/status"
+run --check --no-live; rc_is 0 "on a later server is a warning"; has "answering from 9.9.9.9#dns.quad9.net, not the first server 94.140.14.14#dns.adguard-dns.com" "named"
+printf "$STATUS_HEAD$STATUS_LINK" > "$ST/status"
+run --check --no-live; lacks "answering from" "no global current server yet: nothing said (a link's server is not the global one)"
+rm -f "$ST/enabled.panoptes-dns-primary.timer"; run --check --no-live; rc_is 1 "timer disabled"; has "panoptes-dns-primary.timer is not enabled and running" "named"
+touch "$ST/enabled.panoptes-dns-primary.timer"
+echo "#" >> "$H"; run --check --no-live; rc_is 1 "helper changed"; has "panoptes-dns-primary helper or units missing or changed" "named"
+: > "$ST/log"; run --no-live; rc_is 0 "apply restores the helper"
+ls "$H".bak.* >/dev/null 2>&1 && ok "changed helper backed up" || bad "no backup of the changed helper"
+not_logged "systemctl daemon-reload" "only the helper changed: no daemon-reload"
+rm -f "$ROOT/etc/systemd/system/panoptes-dns-primary.timer"; : > "$ST/log"; run --no-live
+logged "systemctl daemon-reload" "a missing timer is reinstalled, then systemd reloaded"
+
+echo "== the return-to-first-server helper"
+: > "$ST/log"
+printf 'Global: yes\n' > "$ST/dot"
+printf "$STATUS_HEAD"'  Current DNS Server: 94.140.14.14#dns.adguard-dns.com\n'"$STATUS_LINK" > "$ST/status"
+OUT=$(sh "$H" 2>&1)
+[ -z "$OUT" ] && [ ! -s "$ST/log" ] && ok "on the first server: nothing probed, nothing said" || bad "acted on the first server: $OUT $(cat "$ST/log")"
+printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9#dns.quad9.net\n'"$STATUS_LINK" > "$ST/status"
+: > "$ST/log"; rm -f "$ST/openssl-ok"; OUT=$(sh "$H" 2>&1)
+logged "openssl s_client -connect 94.140.14.14:853 -servername dns.adguard-dns.com -verify_hostname dns.adguard-dns.com -verify_return_error" "first server probed over TLS, certificate checked against its name"
+not_logged "reload-or-restart" "first server silent: resolved left where it is"
+[ -z "$OUT" ] && ok "and nothing said" || bad "spoke: $OUT"
+: > "$ST/log"; touch "$ST/openssl-ok"; OUT=$(sh "$H" 2>&1)
+logged "systemctl reload-or-restart systemd-resolved" "first server answers: resolved reloaded"
+case "$OUT" in *"on 9.9.9.9#dns.quad9.net, but 94.140.14.14#dns.adguard-dns.com answers again"*) ok "says why" ;; *) bad "message: $OUT" ;; esac
+printf "$STATUS_HEAD$STATUS_LINK" > "$ST/status"
+: > "$ST/log"; sh "$H" >/dev/null 2>&1; [ -s "$ST/log" ] && bad "acted with no global current server" || ok "no global current server: nothing done"
+printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9\n' > "$ST/status"
+for case in '2a10:50c0::ad1:ff#dns.adguard-dns.com|[2a10:50c0::ad1:ff]:853 -servername dns.adguard-dns.com' \
+            '[2a10:50c0::ad1:ff]:8853#dns.example|[2a10:50c0::ad1:ff]:8853 -servername dns.example' \
+            '192.0.2.1:5353#dns.example|192.0.2.1:5353 -servername dns.example' \
+            '192.0.2.1|192.0.2.1:853 -verify_ip 192.0.2.1'; do
+  printf 'Global: %s 9.9.9.9\n' "${case%%|*}" > "$ST/dns"
+  : > "$ST/log"; sh "$H" >/dev/null 2>&1
+  logged "-connect ${case#*|}" "server ${case%%|*} probed at ${case#*|}"
+done
+rm -f "$ST/openssl-ok"
 
 echo "== the dispatcher hook"
 fresh; run --no-live >/dev/null 2>&1

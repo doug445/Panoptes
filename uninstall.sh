@@ -12,8 +12,11 @@
 # else: no resolver settings are reverted. If you ran harden-dns.sh or
 # warp-killswitch down, undo those with their own commands first —
 # harden-dns.sh leaves /etc/NetworkManager/conf.d/00-resolved-dns.conf, the hook
-# /etc/NetworkManager/dispatcher.d/50-panoptes-dns and a locked resolved.conf
-# (backups beside each, *.bak.<time>).
+# /etc/NetworkManager/dispatcher.d/50-panoptes-dns, a locked resolved.conf
+# (backups beside each, *.bak.<time>) and panoptes-dns-primary.timer (stop it
+# with: systemctl disable --now panoptes-dns-primary.timer, then remove
+# /etc/systemd/system/panoptes-dns-primary.{service,timer} and
+# /usr/local/libexec/panoptes-dns-primary).
 #
 # Usage:
 #   sudo ./uninstall.sh [--dry-run]
