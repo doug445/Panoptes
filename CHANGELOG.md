@@ -5,6 +5,48 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.7.0] — 2026-12-25
+
+AdGuard stays the DNS server: after a resume, a roam or a VPN reconnect,
+systemd-resolved no longer stays on the Quad9 failover until it restarts.
+
+### Added
+
+- **`harden-dns.sh` installs `panoptes-dns-primary.timer`.** systemd-resolved
+  moves to the next `DNS=` server after a single timed-out query and never
+  moves back: Wi-Fi taking a few seconds to return after a resume, with every
+  lookup going through the WARP tunnel, was enough to leave it on Quad9 until
+  resolved next restarted. Once a minute the timer's helper
+  (`/usr/local/libexec/panoptes-dns-primary`) checks whether resolved is on a
+  later server; if it is, and the first server completes a TLS handshake
+  whose certificate matches its `#hostname` (a TCP connection when
+  DNS-over-TLS is off), it reloads resolved, which starts again from the
+  first server. It changes nothing otherwise. The service runs with
+  `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` and `NoNewPrivileges`.
+- **`harden-dns.sh --check` names the server resolved is answering from**,
+  warns when it is not the first, and fails when the timer is missing,
+  changed or not running. It stays read-only.
+
+### Fixed
+
+- **`warp-killswitch`'s sleep hook did nothing on suspend.** systemd runs
+  sleep hooks after logind's `PrepareForSleep`, by which time NetworkManager
+  has dropped the link and WARP is already reconnecting, so the hook read
+  "Connecting", not "Connected", and skipped the clean disconnect and the
+  reconnect after resume. A WARP that is reconnecting is now treated as one
+  that was up; only a WARP that was off stays off.
+- **Every resolver flush after a tunnel change now returns resolved to its
+  first server.** `flush_resolver` and the resume unit reset resolved's
+  learnt server features, which does not move it back up `DNS=`; they now
+  also start `panoptes-dns-primary.service`.
+
+### Documentation
+
+- A FAQ entry on why `checkdns` can show Quad9, and `harden-dns.sh`'s files
+  in "What gets installed where".
+- `ech-build.sh` builds OpenSSL's 4.0.4 release since 3.6.1, not an ECH
+  development branch; the README and SECURITY.md said otherwise.
+
 ## [3.6.1] — 2026-12-20
 
 `ech-build.sh` builds a working ECH curl again, and `checkdns` stops
