@@ -27,9 +27,9 @@
 # ech-build.sh — build a curl that can actually do Encrypted Client Hello, and
 # put it somewhere your distribution's updates will never overwrite.
 #
-# No mainstream distribution ships an ECH-capable curl, because no released
-# OpenSSL implements ECH. This builds Stephen Farrell's OpenSSL ECH branch into
-# /opt/openssl-ech (static, self-contained, touching nothing else), then builds
+# Distributions build curl without ECH, which OpenSSL has from 4.0 on. This
+# builds OpenSSL's openssl-4.0.4 release from upstream into /opt/openssl-ech
+# (static, self-contained, touching nothing else), then builds
 # curl against it into /usr/local as a single statically linked binary — no
 # shared libcurl is installed, so nothing but curl sees the ECH stack. /usr/local
 # is not owned by any package manager, so "dnf upgrade" and "apt full-upgrade"
@@ -45,7 +45,8 @@
 #   sudo ./ech-build.sh --uninstall  remove both, hand curl back to the distribution
 #        ./ech-build.sh --jobs N     parallel make jobs (default: all cores)
 #
-# Overrides: OPENSSL_PREFIX CURL_PREFIX BUILD_DIR OPENSSL_BRANCH CURL_REF
+# Overrides: OPENSSL_REPO OPENSSL_BRANCH OPENSSL_PREFIX CURL_REPO CURL_REF
+#            CURL_PREFIX BUILD_DIR ECH_TEST_HOST
 #
 # After installing, /usr/local/bin/curl shadows /usr/bin/curl in PATH — including
 # for sudo, whose secure_path also starts with /usr/local/bin. The ECH build is
