@@ -1,0 +1,181 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH WARP\-KILLSWITCH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+warp\-killswitch \- take Cloudflare WARP down, rebuild it, and repair a dead tunnel
+.SH SYNOPSIS
+\fBsudo warp\-killswitch down\fR [\fB\-\-keep\-dns\fR] [\fB\-\-fast\fR]
+.br
+\fBsudo warp\-killswitch up\fR
+.br
+\fBsudo warp\-killswitch park\fR [\fB\-\-fast\fR]
+.br
+\fBsudo warp\-killswitch unpark\fR
+.br
+\fBsudo warp\-killswitch heal\fR
+.br
+\fBsudo warp\-killswitch status\fR | \fBstate\fR | \fBverify\fR
+.br
+\fBsudo warp\-killswitch purge\fR | \fBwatchdog\fR
+.br
+\fBsudo warp\-killswitch install\fR [\fB\-\-user \fR\fIname\fR] [\fB\-\-no\-watchdog\fR] [\fB\-\-no\-sudoers\fR]
+.br
+\fBsudo warp\-killswitch uninstall\fR
+.SH DESCRIPTION
+While it is connected, Cloudflare WARP loads a firewall that drops everything
+outside the tunnel. If its daemon hangs or dies, that firewall can stay behind
+and the machine has no internet. \fBwarp\-killswitch\fR removes all of it, proves
+that the internet works again, and brings WARP back when you want it.
+.PP
+It touches only WARP\(cqs own interface, routes, rules and firewall tables, and
+\fBsystemd\-resolved\fR. firewalld, ufw and other tunnels are left alone, unless there is
+still no internet after WARP is gone. Then it also removes routing rules that point
+to empty tables, and routes of virtual interfaces that are down, such as an idle
+Docker bridge; and at last it turns networking off and on, which drops every
+connection.
+.SH COMMANDS
+.SS Everyday
+.TP
+\fBdown\fR [\fB\-\-keep\-dns\fR] [\fB\-\-fast\fR]
+Tear WARP down. Disconnect, stop and disable the daemon so that it stays off
+after a reboot, remove everything it left in the kernel, and switch to plain DNS
+(1.1.1.2) so that a sign-in page can appear. Then test the internet, and if it is
+still down, try harder before giving up.
+.IP
+\fB\-\-keep\-dns\fR leaves the resolver as it is. \fB\-\-fast\fR skips the polite
+disconnect, for a daemon that hangs.
+.TP
+\fBup\fR
+Rebuild WARP. Put your DNS configuration back exactly as it was, start the
+daemon, connect, and wait up to 35 seconds for a tunnel that works. If there is
+none, leave WARP cleanly disconnected.
+.TP
+\fBpark\fR, \fBunpark\fR
+\fBpark\fR is \fBdown \-\-keep\-dns\fR with a note that WARP is only making room for another
+tunnel; \fBunpark\fR brings it back. \fBproton\-fallback\fR(1) uses them. \fBunpark\fR does
+nothing if WARP is not parked.
+.TP
+\fBheal\fR
+Find out what is wrong and repair it. It tells apart a link that is down, a
+problem upstream, leftovers of a dead daemon, a hung daemon and a captive
+portal, and does nothing when all is well, or when you took WARP down yourself.
+.IP
+If the daemon hangs, \fBheal\fR runs \fBdown \-\-keep\-dns \-\-fast\fR: WARP then stays off,
+also after a reboot, and your traffic goes outside the tunnel until you run \fBup\fR.
+A notification says so. The watchdog does the same.
+.SS Looking
+.TP
+\fBstatus\fR
+One screen: kill-switch, daemon, link, internet, DNS, leftovers and service
+pieces.
+.TP
+\fBstate\fR
+One word: \fBarmed\fR, \fBparked\fR or \fBkilled\fR.
+.TP
+\fBverify\fR
+Print \fBonline\fR or \fBoffline\fR. A captive portal counts as online.
+.SS Used by the service
+.TP
+\fBwatchdog\fR
+Run until stopped. Every 10 seconds, test the internet by address. After three
+failures in a row with the link up, run \fBheal\fR, then wait before acting again.
+It also clears up after a daemon that died, and repairs \fBsystemd\-resolved\fR when
+lookups fail three times in a row. It does nothing while WARP is down or parked.
+.TP
+\fBpurge\fR
+Remove WARP\(cqs interface, routes, rules and firewall tables, and nothing else. This
+is for a daemon that has stopped: while WARP is connected, it cuts the tunnel.
+.TP
+\fBsleep\-pre\fR, \fBsleep\-post\fR
+Disconnect before suspend, and reconnect after resume.
+.TP
+\fBinstall\fR
+Write the service pieces listed under FILES and, if WARP is installed, start the
+watchdog. A second run changes nothing. \fB\-\-user\fR names the account that may run the tray\(cqs commands
+without a password; the default is the user who called \fBsudo\fR. \fB\-\-no\-sudoers\fR leaves
+that rule out, and \fB\-\-no\-watchdog\fR leaves the watchdog off.
+.TP
+\fBuninstall\fR
+Remove those pieces. The state and the log stay. If WARP is down, run \fBup\fR first:
+this does not put your DNS back.
+.SH EXIT STATUS
+.TP
+0
+Done, or nothing to do. For \fBverify\fR: online. For \fBheal\fR, also when it took a hung
+WARP down and the internet works.
+.TP
+1
+\fBdown\fR, or \fBheal\fR after taking WARP down: still offline. \fBup\fR: no working tunnel.
+\fBverify\fR: offline.
+.TP
+2
+Unknown command. For \fBheal\fR: offline, but not because of WARP. \fBdown\fR and \fBpark\fR
+ignore options that they do not know, so spell \fB\-\-keep\-dns\fR with care.
+.TP
+3
+\fBheal\fR: a captive portal is in the way. WARP is left off so that you can sign in.
+.TP
+4
+\fBheal\fR: WARP could not reconnect and is left off. Plain internet works.
+.TP
+5
+Another \fBwarp\-killswitch\fR was still busy after 60 seconds.
+.SH FILES
+.TP
+\fI/var/log/warp\-killswitch.log\fR
+What it did, and why.
+.TP
+\fI/var/lib/warp\-killswitch/killed\fR, \fI/var/lib/warp\-killswitch/parked\fR
+The markers behind \fBstate\fR.
+.TP
+\fI/etc/systemd/resolved.conf.warpkill\-bak\fR
+Your DNS configuration while plain DNS is in use.
+.TP
+\fI/etc/systemd/system/warp\-watchdog.service\fR
+The watchdog.
+.TP
+\fI/etc/systemd/system/warp\-svc.service.d/50\-warp\-killswitch.conf\fR
+Runs \fBpurge\fR whenever WARP\(cqs daemon stops.
+.TP
+\fI/usr/lib/systemd/system\-sleep/warp\-killswitch\fR
+The suspend and resume hook.
+.TP
+\fI/etc/NetworkManager/conf.d/99\-warp\-unmanaged.conf\fR
+Keeps NetworkManager away from WARP\(cqs interface.
+.TP
+\fI/etc/NetworkManager/conf.d/20\-connectivity\-disable.conf\fR
+Turns off NetworkManager\(cqs connectivity check, which WARP\(cqs firewall blocks. The
+desktop then no longer opens the sign-in page of a hotel network by itself;
+\fBnetmaster portal\fR helps there.
+.TP
+\fI/etc/sudoers.d/panoptes\-warp\-killswitch\fR
+The commands that the tray may run without a password.
+.SH EXAMPLES
+WARP broke the internet:
+.PP
+.RS 4
+.EX
+sudo warp\-killswitch down
+.EE
+.RE
+.PP
+Bring it back later:
+.PP
+.RS 4
+.EX
+sudo warp\-killswitch up
+.EE
+.RE
+.PP
+See what the watchdog has been doing:
+.PP
+.RS 4
+.EX
+journalctl \-u warp\-watchdog
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBwarp\-tray\fR(1), \fBwarp\-setup.sh\fR(8), \fBproton\-fallback\fR(1), \fBnetmaster\fR(8), \fBharden\-dns.sh\fR(8), \fBwarp\-cli\fR(1)

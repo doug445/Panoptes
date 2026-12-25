@@ -1,0 +1,47 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH CHECKDNS 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+checkdns \- DNS, WARP and Encrypted Client Hello status in one readout
+.SH SYNOPSIS
+\fBcheckdns\fR
+.SH DESCRIPTION
+\fBcheckdns\fR answers one question: is my DNS doing what I set it up to do?
+It is read-only, needs no root and takes no options.
+.PP
+It prints:
+.IP \(bu 2
+\fBresolvectl status\fR, with the addresses of AdGuard, Quad9 and Cloudflare\(cqs
+1.1.1.1 named. Cloudflare\(cqs filtering servers 1.1.1.2 and 1.0.0.2, which
+\fBdns\-toggle\fR(8) sets, are shown without a name;
+.IP \(bu 2
+Cloudflare WARP: its status, network and mode. Any mode other than
+\fBTunnelOnly\fR is shown in red, because WARP then answers DNS itself;
+.IP \(bu 2
+Avahi (mDNS): running, and enabled at startup;
+.IP \(bu 2
+Encrypted Client Hello, both halves: whether DNS returns the ECH key for a
+test site, and whether \fBcurl\fR completes a handshake with \fB\-\-ech hard\fR, which
+never falls back to sending the name in the clear;
+.IP \(bu 2
+the problems that \fBharden\-dns.sh \-\-check\fR finds.
+.PP
+The ECH test contacts defo.ie, and Cloudflare\(cqs DNS-over-HTTPS server. \(lqcurl
+lacks ECH support\(rq means the distribution\(cqs curl is in use: \fBech\-build.sh\fR(8)
+builds one that has it. It says nothing about your browser.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+checkdns
+.EE
+.RE
+.SH NOTES
+If the current server is Quad9 instead of AdGuard, a lookup timed out and
+resolved moved down its list. \fBpanoptes\-dns\-primary.timer\fR, installed by
+\fBharden\-dns.sh\fR(8), moves it back within about a minute.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBharden\-dns.sh\fR(8), \fBaudit\-dns.sh\fR(8), \fBech\-build.sh\fR(8), \fBech\-browsers.sh\fR(1), \fBwarp\-setup.sh\fR(8), \fBresolvectl\fR(1)

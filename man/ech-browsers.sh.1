@@ -1,0 +1,100 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH ECH\-BROWSERS.SH 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+ech\-browsers.sh \- turn on Encrypted Client Hello in your browsers
+.SH SYNOPSIS
+\fBech\-browsers.sh\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR] [\fB\-\-no\-doh\fR] [\fB\-\-doh\-url \fR\fIurl\fR] [\fB\-\-bootstrap \fR\fIaddress\fR]
+.br
+\fBech\-browsers.sh \-\-list\fR
+.br
+\fBech\-browsers.sh \-\-revert\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.SH DESCRIPTION
+Encrypted Client Hello (ECH) hides the name of the site you visit from everyone
+between you and it. \fBech\-browsers.sh\fR finds the browsers below in their usual places
+in your home directory and turns it on. It asks first, and backs up every file that
+it changes. It knows most of their Flatpaks, and the Snaps of Firefox and Brave.
+.PP
+A browser uses ECH only if it also looks names up securely, so DNS-over-HTTPS is
+turned on too. The browsers then no longer ask the system\(cqs DNS servers, so the
+filtering of those does not apply. If the DNS-over-HTTPS server cannot be reached,
+Firefox falls back to the system. Chromium browsers do not: on a network that blocks
+the server, no page loads.
+.TP
+Firefox, LibreWolf, Waterfox, Floorp, Zen
+The settings go into \fBuser.js\fR in every profile. Restart the browser.
+.TP
+Chromium, Chrome, Brave, Vivaldi, Edge, Opera, Thorium
+Secure DNS is set in the \fBLocal State\fR file. ECH needs version 117 or later. Close
+the browser completely first: a running one is skipped, because it would overwrite
+the change. This needs \fBpython3\fR.
+.TP
+Tor Browser, Mullvad Browser
+Never touched. They look names up through their own network on purpose.
+.PP
+Run it as yourself, without \fBsudo\fR.
+.SH OPTIONS
+.TP
+\fB\-\-list\fR
+Show the browsers, and for the Firefox family whether ECH is on. Changes nothing.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask.
+.TP
+\fB\-\-dry\-run\fR
+Show every change and write nothing.
+.TP
+\fB\-\-revert\fR
+Undo it. Your own earlier settings come back. Firefox keeps the last values until
+you reset them in about:config.
+.IP
+Use this once, and only after a normal run. In a Chromium browser that
+\fBech\-browsers.sh\fR did not change, or the second time, it removes your own secure DNS
+setting. The backup still has it.
+.TP
+\fB\-\-no\-doh\fR
+Do not touch the DNS settings. Firefox then uses ECH only if you have set up
+DNS-over-HTTPS yourself, and Chromium browsers are left unchanged.
+.TP
+\fB\-\-doh\-url \fR\fIurl\fR
+The DNS-over-HTTPS server. Default: Cloudflare.
+.TP
+\fB\-\-bootstrap \fR\fIaddress\fR
+The IP address of that server, for Firefox. Default: 162.159.36.1. Set it whenever
+you use \fB\-\-doh\-url\fR.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Done, or no browser was found. Read the output: a browser that was skipped is
+reported there.
+.TP
+1
+You answered no.
+.TP
+2
+Wrong option, or run through \fBsudo\fR.
+.SH ENVIRONMENT
+.TP
+\fBDOH_URL\fR, \fBDOH_BOOTSTRAP\fR
+Defaults for \fB\-\-doh\-url\fR and \fB\-\-bootstrap\fR.
+.SH FILES
+.TP
+\fIfile\fR\fB.panoptes\-bak\-\fR\fItime\fR
+The backup, beside each file.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+ech\-browsers.sh \-\-dry\-run
+ech\-browsers.sh
+.EE
+.RE
+Then open https://defo.ie/ech-check.php in the browser to check.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBech\-build.sh\fR(8), \fBcheckdns\fR(1), \fBharden\-dns.sh\fR(8)

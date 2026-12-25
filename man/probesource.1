@@ -1,0 +1,98 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PROBESOURCE 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+probesource \- investigate an address: who is it and what is it doing
+.SH SYNOPSIS
+\fBprobesource\fR [\fIaddress\fR]
+.br
+\fBprobesource \-\-help\fR
+.SH DESCRIPTION
+\fBprobesource\fR investigates one IPv4 or IPv6 address, for example one that your
+firewall keeps dropping. It works through menus and needs \fBdialog\fR(1).
+.PP
+With an \fIaddress\fR it goes straight to the choice of method, and exits after that
+investigation. Without one you can pick it from the top sources in the
+\fBnetwatch\fR(1) log, the firewall\(cqs drops of the last hour or the open connections,
+or type it.
+.PP
+Run it as your normal user. It asks for your \fBsudo\fR(8) password at the start,
+because many tools it uses need root. A tool that is not installed is skipped or
+reported in the log. \fBsudo\fR forgets the password after some minutes, so a test that
+starts after a long scan can fail; the log says so.
+.PP
+For an IPv6 address use the passive tests, ping and traceroute. The nmap scans and
+most other active tests work with IPv4 only.
+.SS Methods
+.TP
+\fBSingle pick\fR
+Choose the tests yourself.
+.TP
+\fBAll passive\fR
+Look without touching the target: whois, reverse DNS, location, your own logs,
+the neighbour table, open connections, conntrack, ipset, short packet captures
+and p0f.
+.TP
+\fBAll active mild\fR
+Also ping, trace the route, and run light scans: nmap\(cqs common ports, SMB, SNMP,
+IKE and TLS.
+.TP
+\fBFull single pass\fR
+Also aggressive scans: every port, operating system, UDP, vulnerability scripts,
+masscan and packet floods. This can take half an hour or more.
+.TP
+\fBRelentless\fR
+One to six rounds, each heavier than the last.
+.PP
+The scan runs in the background. You can leave its screen, start another, and
+come back from the main menu. If you gave an \fIaddress\fR, leaving the screen ends
+\fBprobesource\fR but not the scan: start it without an address to get back. Stopping a
+scan cancels the tests that are left; the one that is running goes on until it ends.
+.PP
+The main menu also shows old logs, sums up what is known about an address, and
+updates the vendor list.
+.SH EXIT STATUS
+.TP
+0
+Finished.
+.TP
+1
+\fBdialog\fR is missing, or \fBsudo\fR was refused.
+.TP
+2
+Unknown option, too many arguments, or not an IP address. A host name is not
+accepted.
+.SH FILES
+.TP
+\fI\(ti/.local/share/probesource/\fR\fIaddress\fR\fI\-\fR\fItime\fR\fI.log\fR
+One investigation.
+.TP
+\fI\(ti/.local/share/probesource/master.log\fR
+All of them.
+.TP
+\fI\(ti/.local/share/probesource/oui\-fresh.txt\fR
+The vendor list, once updated from the menu.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+probesource 203.0.113.7
+.EE
+.RE
+Investigate a host by name:
+.PP
+.RS 4
+.EX
+probesource "$(dig +short example.com | head \-1)"
+.EE
+.RE
+.SH CAUTION
+The active methods send traffic to the target, and the aggressive ones can
+disturb it. Use them only on systems that you own or have permission to test. In
+many places, scanning others is against the law or your provider\(cqs terms. The
+target can also see that you are looking.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBnetwatch\fR(1), \fBnettop\fR(1), \fBpanoptes\-triage\fR(1), \fBnmap\fR(1), \fBtcpdump\fR(8), \fBwhois\fR(1)

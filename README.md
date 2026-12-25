@@ -470,6 +470,9 @@ Run it with `sudo` from your own account: the tray sudoers rules are written
 for the invoking user, and the user tools and icons are installed into that
 user's home with the right ownership.
 
+Every tool comes with a man page: `man harden-dns.sh`, `man netwatch`. The name
+is the command's own, `.sh` included.
+
 ### Wi-Fi MAC randomization
 
 A full `sudo ./install.sh` also writes one NetworkManager drop-in,
@@ -557,6 +560,7 @@ touching your system.
 |---|---|
 | `/usr/local/bin/{netmaster,probesource,wifi-recover.sh,audit-dns.sh,harden-dns.sh,warp-killswitch,dns-toggle,panoptes-deps.sh,ech-build.sh,ech-browsers.sh,warp-setup.sh,proton-setup.sh,endpoint-setup.sh,persistwatch,panoptes-triage}` | system tools |
 | `~/.local/bin/{netcheck,netwatch,nettop,checkdns,dns-tray,dns-status.sh,warp-tray,proton-fallback,persistcheck}` | user tools |
+| `/usr/local/share/man/man{1,8}/`, `~/.local/share/man/man1/` — one page per tool, named after it | system tools, user tools |
 | `~/.local/share/icons/{adguard-green,cloudflare-shield,warp-green,warp-red,warp-parked,proton-yellow}.svg` | tray icons |
 | `/etc/systemd/resolved.conf` (locked), `/etc/NetworkManager/conf.d/00-resolved-dns.conf`, `/etc/NetworkManager/dispatcher.d/50-panoptes-dns`, `/usr/local/libexec/panoptes-dns-primary`, `/etc/systemd/system/panoptes-dns-primary.{service,timer}`, and with `--ai-nta` `/etc/dnssec-trust-anchors.d/panoptes-ai.negative` | `harden-dns.sh` |
 | `/etc/NetworkManager/conf.d/mac-randomization.conf` | full install, unless `--no-mac-random` or a Broadcom driver that cannot clone |
@@ -838,9 +842,10 @@ shellcheck -S warning bin/*.sh bin/checkdns bin/dns-toggle bin/netcheck bin/netm
 ruff check --isolated bin/dns-tray bin/warp-tray
 bash tests/harden-dns-test.sh      # harden-dns.sh against a fixture tree; no root
 bash tests/proton-key-test.sh      # proton-setup.sh's run-time key check, offline
+bash tests/man-test.sh             # a page for every tool, naming every option
 ```
 
-Both are clean on `main` and CI fails on any regression.
+All are clean on `main` and CI fails on any regression.
 
 Found a security issue? Do not open a public issue — see
 [`SECURITY.md`](SECURITY.md).

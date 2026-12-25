@@ -1,0 +1,25 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH DNS\-STATUS.SH 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+dns\-status.sh \- one-line DNS indicator for a status bar
+.SH SYNOPSIS
+\fBdns\-status.sh\fR
+.SH DESCRIPTION
+\fBdns\-status.sh\fR prints one short line for a panel or a status bar:
+.TP
+\fBADG\fR
+with a shield: AdGuard is in \fI/etc/systemd/resolved.conf\fR.
+.TP
+\fBDFLT\fR
+with a globe: it is not.
+.PP
+It takes no options and needs no root. It only reads the file: it does not ask
+resolved which server is answering. \fBcheckdns\fR(1) does.
+.SH FILES
+\fI/etc/systemd/resolved.conf\fR
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBdns\-toggle\fR(8), \fBdns\-tray\fR(1), \fBcheckdns\fR(1)

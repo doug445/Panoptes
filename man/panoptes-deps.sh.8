@@ -1,0 +1,95 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PANOPTES\-DEPS.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+panoptes\-deps.sh \- install the packages that the Panoptes tools need
+.SH SYNOPSIS
+\fBsudo panoptes\-deps.sh\fR [\fB\-\-yes\fR] [\fB\-\-with\-optional\fR] [\fB\-\-group \fR\fIname\fR] ...
+.br
+\fBpanoptes\-deps.sh \-\-check\fR | \fB\-\-print\fR | \fB\-\-dry\-run\fR [\fB\-\-with\-optional\fR] [\fB\-\-group \fR\fIname\fR] ...
+.br
+\fBpanoptes\-deps.sh \-\-list\fR
+.SH DESCRIPTION
+\fBpanoptes\-deps.sh\fR works out which distribution this is, checks which programs and
+libraries the suite needs and which are missing, and installs those after asking.
+\fBinstall.sh\fR runs it for you.
+.PP
+It knows dnf, apt, pacman, zypper and apk. If a package fails, it tries the others
+one by one, and says which ones this distribution does not have.
+.PP
+Cloudflare WARP and, on most distributions, Proton VPN, OpenSnitch and osquery are
+not in the repositories. With \fB\-\-with\-optional\fR it names the tool that installs
+them.
+.SS Groups
+.TP
+\fBcore\fR
+What nearly every tool needs.
+.TP
+\fBdns\fR, \fBfirewall\fR
+DNS lookups; nftables. With \fB\-\-with\-optional\fR also firewalld or ufw, but only if
+the machine has neither.
+.TP
+\fBinvestigate\fR
+For \fBprobesource\fR(1).
+.TP
+\fBtray\fR
+For \fBdns\-tray\fR(1) and \fBwarp\-tray\fR(1).
+.TP
+\fBbuild\fR
+For \fBech\-build.sh\fR(8).
+.TP
+\fBwarp\fR, \fBproton\fR, \fBendpoint\fR
+WARP, Proton VPN, and OpenSnitch with osquery. All of these are optional, so these
+groups do nothing without \fB\-\-with\-optional\fR.
+.SH OPTIONS
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask.
+.TP
+\fB\-\-check\fR
+Report only.
+.TP
+\fB\-\-print\fR
+Report, print the install command, and exit.
+.TP
+\fB\-\-dry\-run\fR
+Report, and install nothing.
+.TP
+\fB\-\-group \fR\fIname\fR
+Only this group. Can be repeated. Default: all.
+.TP
+\fB\-\-with\-optional\fR
+Include what is optional, for example PyQt6, which the tray icons need on KDE
+Plasma.
+.TP
+\fB\-\-list\fR
+Print everything that is needed, with the package names for this distribution.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Nothing is missing that this distribution has, or it was all installed. Optional
+packages do not count. Also for \fB\-\-print\fR and \fB\-\-dry\-run\fR, and on a distribution that
+it does not know: read the output.
+.TP
+1
+Something is missing (\fB\-\-check\fR), could not be installed, or you answered no; or it
+was not run as root.
+.TP
+2
+Unknown option or group.
+.SH EXAMPLES
+What is missing for the tray icons on KDE Plasma?
+.PP
+.RS 4
+.EX
+panoptes\-deps.sh \-\-check \-\-group tray \-\-with\-optional
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBwarp\-setup.sh\fR(8), \fBproton\-setup.sh\fR(8), \fBendpoint\-setup.sh\fR(8), \fBech\-build.sh\fR(8)

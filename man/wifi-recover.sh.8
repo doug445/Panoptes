@@ -1,0 +1,73 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH WIFI\-RECOVER.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+wifi\-recover.sh \- collect what is wrong with Wi-Fi, and repair it
+.SH SYNOPSIS
+\fBsudo wifi\-recover.sh\fR [\fB\-\-repair\fR | \fB\-\-reload\-modules\fR] [\fB\-\-bundle\fR]
+.SH DESCRIPTION
+\fBwifi\-recover.sh\fR is for a machine whose Wi-Fi does not connect. Without options
+it only looks: driver, firmware, radio switches, networks in range,
+NetworkManager, saved connections and logs. It ends with a list of the likely
+causes.
+.PP
+Its main case is a Broadcom card, as in Macs with an Intel processor, that cannot
+connect with a random MAC address. \fB\-\-repair\fR undoes the randomization.
+.PP
+If it is not run as root, it calls \fBsudo\fR(8) itself. It is one file with no other
+parts, so it can be run from a USB stick on a machine that is offline.
+.SH OPTIONS
+.TP
+\fB\-\-diagnose\fR
+Only look. This is the default.
+.TP
+\fB\-\-repair\fR
+Unblock every radio, Bluetooth too, turn MAC randomization off for the system and
+for every saved network, give the card its own address back, turn off what
+\fBmacchanger\fR does by itself (with a backup beside \fI/etc/default/macchanger\fR), restart
+NetworkManager, and connect to the network you used last. This interrupts the
+network.
+.TP
+\fB\-\-reload\-modules\fR
+\fB\-\-repair\fR, and also unload and reload the Broadcom driver (\fBwl\fR, \fBbrcmsmac\fR or
+\fBb43\fR). With a patched \fBwl\fR
+driver, Wi-Fi may stay off until a reboot. Do not use it on a remote machine.
+.TP
+\fB\-\-bundle\fR
+Also pack the logs and the relevant settings into one file.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit. An unknown option does the same.
+.SH FILES
+.TP
+\fI/tmp/wifi\-recover\-logs/\fR
+The log, the summary and the bundle. When it is run from another place that can be
+written, such as a USB stick, they go into a \fBlogs\fR directory beside it instead.
+.IP
+Wi-Fi passwords and WEP keys are removed, but not every secret: WireGuard keys and
+the passwords of certificates stay in, and other users of this machine can read the
+files. Look through them before you share them.
+.TP
+\fI/etc/NetworkManager/conf.d/mac\-randomization.conf.disabled\-by\-recovery\fR
+The randomization setting that \fB\-\-repair\fR moved aside. To turn it on again, rename
+it back, and clear the setting of each saved network as shown below.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+sudo wifi\-recover.sh
+sudo wifi\-recover.sh \-\-repair
+.EE
+.RE
+Let a saved network follow the system\(cqs randomization setting again:
+.PP
+.RS 4
+.EX
+sudo nmcli connection modify <name> wifi.cloned\-mac\-address \(aq\(aq
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBnetmaster\fR(8), \fBnmcli\fR(1), \fBrfkill\fR(8), \fBiw\fR(8)

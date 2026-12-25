@@ -1,0 +1,70 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH WARP\-TRAY 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+warp\-tray \- system tray icon for Cloudflare WARP and the Proton VPN fallback
+.SH SYNOPSIS
+\fBwarp\-tray\fR
+.SH DESCRIPTION
+\fBwarp\-tray\fR puts an icon in the system tray that shows the state of the tunnel.
+A left click connects or disconnects WARP; the icon shows the result within a few
+seconds. A right click opens the menu, whose actions report their result in a
+notification.
+.TP
+green W
+WARP is connected.
+.TP
+red W
+WARP is off, or torn down.
+.TP
+orange W
+WARP is parked for Proton VPN, but Proton VPN is not connected. \fBRebuild\fR brings
+WARP back.
+.TP
+yellow circle, P
+Proton VPN is connected.
+.PP
+It takes no options. It moves to the background at once, and a second copy
+exits by itself.
+.SS Menu
+.TP
+\fBLast Resort: Tear Down\fR
+\fBwarp\-killswitch down\fR. Use it when WARP has cut off the internet. DNS becomes
+plain 1.1.1.2 until you rebuild.
+.TP
+\fBRebuild WARP + restore DNS\fR
+\fBwarp\-killswitch up\fR. A left click cannot connect a WARP that is torn down or
+parked; this can.
+.TP
+\fBHeal now\fR
+\fBwarp\-killswitch heal\fR: find the fault and repair it.
+.TP
+\fBStatus\fR
+Show the kill-switch and Proton VPN status in a notification.
+.TP
+\fBProton VPN: Connect\fR or \fBProton VPN: Disconnect\fR
+\fBproton\-fallback on\fR, which parks WARP first, or \fBproton\-fallback off\fR, which brings
+it back. Shown when \fBproton\-fallback\fR(1) is installed.
+.PP
+WARP and Proton VPN cannot run together: while Proton VPN is connected, a left
+click and \fBRebuild\fR are refused.
+.SS Starting it with the desktop
+A full \fBinstall.sh\fR starts the icon, but does not make it start at login. Add
+\fI\(ti/.local/bin/warp\-tray\fR to your desktop\(cqs startup applications.
+.SH FILES
+.TP
+\fI/etc/sudoers.d/panoptes\-warp\-killswitch\fR
+Lets you run the menu\(cqs commands without a password. Written by
+\fBsudo warp\-killswitch install\fR. Without it, a notification says that the action
+did not run.
+.TP
+\fI/run/user/\fR\fIuid\fR\fI/warp\-tray.lock\fR
+Keeps a second copy from starting.
+.TP
+\fI\(ti/.local/share/icons/\fR
+The icons.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBwarp\-killswitch\fR(8), \fBproton\-fallback\fR(1), \fBwarp\-setup.sh\fR(8), \fBdns\-tray\fR(1)

@@ -1,0 +1,90 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH ENDPOINT\-SETUP.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+endpoint\-setup.sh \- install the application firewall and the persistence watch
+.SH SYNOPSIS
+\fBsudo endpoint\-setup.sh\fR [\fB\-\-yes\fR] [\fB\-\-no\-opensnitch\fR] [\fB\-\-no\-osquery\fR] [\fB\-\-dry\-run\fR]
+.br
+\fBendpoint\-setup.sh \-\-check\fR [\fB\-\-no\-opensnitch\fR] [\fB\-\-no\-osquery\fR]
+.br
+\fBsudo endpoint\-setup.sh \-\-uninstall\fR [\fB\-\-purge\fR] [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.SH DESCRIPTION
+\fBendpoint\-setup.sh\fR installs and sets up two programs:
+.TP
+OpenSnitch
+An application firewall. It asks you the first time a program connects to
+somewhere new. Rules that allow this suite\(cqs own traffic are added, so that
+repairs never wait for an answer.
+.TP
+osquery
+Answers questions about the system. A list of queries for everything that starts
+by itself is added, for \fBpersistcheck\fR(1) and the service \fBpersistwatch\fR(8).
+.PP
+They come from the distribution where it has them. Otherwise osquery comes from
+its own repository, and OpenSnitch from its signed release on GitHub; both signing
+keys are pinned. This works on the Debian/Ubuntu, Fedora, Arch and openSUSE
+families, on x86_64 and aarch64.
+.PP
+It is safe to run again, and it never overwrites your own \fBosquery.conf\fR or your
+OpenSnitch rules.
+.SH OPTIONS
+.TP
+\fB\-\-check\fR
+Report what is present and change nothing.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask before running the package manager, or before removing.
+.TP
+\fB\-\-no\-opensnitch\fR, \fB\-\-no\-osquery\fR
+Leave one of the two out.
+.TP
+\fB\-\-uninstall\fR
+Remove this suite\(cqs rules, queries and service. The two programs stay installed
+and running. The \fB\-\-no\-\fR options have no effect here.
+.TP
+\fB\-\-purge\fR
+With \fB\-\-uninstall\fR: remove both programs as well, and osquery\(cqs repository. Without
+\fB\-\-uninstall\fR it is ignored, and the normal installation runs.
+.TP
+\fB\-\-dry\-run\fR
+Change nothing, and print most of the steps. Services are reported as started all
+the same.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Done. Read the output all the same: an unsupported distribution or a service that
+did not start is only reported. For \fB\-\-check\fR: both programs and the queries are in
+place. The state of the services is shown, but does not count.
+.TP
+1
+A step failed or you answered no. For \fB\-\-check\fR: something is missing.
+.TP
+2
+Unknown option.
+.SH FILES
+.TP
+\fI/etc/opensnitchd/rules/000\-panoptes\-managed\-*.json\fR
+This suite\(cqs rules. The others are yours.
+.TP
+\fI/etc/osquery/packs/panoptes\-persistence.conf\fR
+The queries.
+.TP
+\fI/etc/osquery/osquery.conf\fR
+Written only if you have none. If you have your own, add the queries to it as the
+tool shows you; until then \fBpersistwatch\fR has nothing to report.
+.TP
+\fI/etc/systemd/system/persistwatch.service\fR
+The service.
+.SH NOTES
+OpenSnitch will also ask about \fBnmap\fR, \fBarp\-scan\fR, \fBtcpdump\fR and other tools that
+this suite uses, once each. If its window is not running, it allows whatever no rule
+covers.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBpersistcheck\fR(1), \fBpersistwatch\fR(8), \fBpanoptes\-triage\fR(1)

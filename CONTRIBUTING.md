@@ -130,7 +130,7 @@ for f in "${bash_files[@]}"; do bash -n "$f" || { echo "SYNTAX FAIL: $f"; fail=1
 shellcheck -S warning "${bash_files[@]}" || fail=1
 for f in "${py_files[@]}"; do python3 -B -m py_compile "$f" || fail=1; done
 ruff check --isolated --no-cache "${py_files[@]}" || fail=1
-for f in bin/* install.sh uninstall.sh; do
+for f in bin/* man/* install.sh uninstall.sh; do
   [ -f "$f" ] || continue
   grep -q 'SPDX-License-Identifier: MIT' "$f" || { echo "MISSING LICENSE: $f"; fail=1; }
 done
@@ -153,6 +153,7 @@ selects nothing at all there and reports success.
 ```bash
 bash tests/harden-dns-test.sh
 bash tests/proton-key-test.sh     # needs gpg, rpmbuild, rpmsign (Fedora: rpm-build, rpm-sign)
+bash tests/man-test.sh            # needs groff and man-db
 ```
 
 `harden-dns.sh` runs against a fixture tree (`HARDEN_DNS_ROOT`) with `nmcli`,
@@ -160,7 +161,10 @@ bash tests/proton-key-test.sh     # needs gpg, rpmbuild, rpmsign (Fedora: rpm-bu
 nothing on your machine is read or changed, and it needs no root.
 `proton-key-test.sh` makes its own keys and a signed release package and runs
 `proton-setup.sh`'s run-time key check against them offline; it skips when the
-rpm tools are missing. CI runs both.
+rpm tools are missing. `man-test.sh` checks that every tool has a man page that
+renders without a warning and names every long option the tool accepts, and
+installs the user pages into a temporary directory. CI runs all three, and
+also installs and uninstalls every page on its own machine.
 
 ### Dry-run the writing tools
 
@@ -183,6 +187,10 @@ sudo ./install.sh --dry-run
   individually, so a bare "see LICENSE" would leave a standalone copy with no
   terms attached. Copy the block verbatim from any existing tool — CI has a
   dedicated `license` job that fails the build if one is missing.
+- **A change a user can see changes the man page too.** A new tool needs a page
+  in `man/`, named after the command: section 1 if it is run as a normal user,
+  8 if it administers the system. A new option needs its entry. `install.sh`
+  picks the page up by name, and CI fails without it.
 - **Deliberate word splitting carries its reason.** Where a file list expands
   into `tar` arguments or a tactic-id list into `run_set`, the line gets an
   inline `shellcheck disable=SC2046` stating why. Do not quote it into something

@@ -1,0 +1,53 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH DNS\-TRAY 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+dns\-tray \- system tray icon that shows and switches the DNS resolver
+.SH SYNOPSIS
+\fBdns\-tray\fR
+.SH DESCRIPTION
+\fBdns\-tray\fR puts an icon in the system tray that shows which resolver is set.
+Click it to switch, with \fBdns\-toggle\fR(8); a notification follows. Run
+\fBharden\-dns.sh\fR(8) once first, or a click has no effect.
+.TP
+green shield, AG
+AdGuard: blocks ads and trackers.
+.TP
+yellow shield, C
+AdGuard is not set. After a click, that means Cloudflare 1.1.1.2, which blocks
+malware but not ads, and is no fault. The icon is also yellow for any other server,
+and after \fBwarp\-killswitch down\fR, when DNS is not encrypted. \fBcheckdns\fR(1) shows
+what is in use.
+.PP
+It takes no options. It moves to the background at once, so closing the terminal
+does not end it. The icon follows changes made elsewhere within three seconds.
+.PP
+On KDE Plasma it uses Qt (PyQt6). On other desktops it uses GTK 3, with
+XApp.StatusIcon where libxapp is installed.
+.SS Starting it with the desktop
+A full \fBinstall.sh\fR starts the icon, but does not make it start at login. Add
+\fI\(ti/.local/bin/dns\-tray\fR to your desktop\(cqs startup applications.
+.SH FILES
+.TP
+\fI/etc/sudoers.d/panoptes\-dns\-toggle\fR
+Lets you run \fBdns\-toggle\fR without a password. A full \fBsudo ./install.sh\fR writes
+it. Without it, a click ends in a notification that the toggle failed.
+.TP
+\fI/etc/systemd/resolved.conf\fR
+Read to see which resolver is set.
+.TP
+\fI\(ti/.local/share/icons/adguard\-green.svg\fR, \fI\(ti/.local/share/icons/cloudflare\-shield.svg\fR
+The icons.
+.SH EXAMPLES
+Restart it:
+.PP
+.RS 4
+.EX
+pkill \-f /dns\-tray; \(ti/.local/bin/dns\-tray
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBdns\-toggle\fR(8), \fBdns\-status.sh\fR(1), \fBwarp\-tray\fR(1), \fBcheckdns\fR(1)

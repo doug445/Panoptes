@@ -115,20 +115,50 @@ jobs:
           PROTON_KEY_TEST_REQUIRE: "1"
         run: bash tests/proton-key-test.sh
 
+  man:
+    name: man pages (lint, install, uninstall)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install groff and man-db
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq groff man-db
+      - name: A clean page for every tool, naming every option
+        run: bash tests/man-test.sh
+      # The one job that runs the installer for real, tools and pages only:
+      # no packages, no services, no NetworkManager.
+      - name: Install, find every page with man, uninstall
+        run: |
+          export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+          sudo ./install.sh --no-deps --no-helpers --no-nm-restart --no-mac-random
+          for f in man/*; do
+            name="${f##*/}"
+            page="$(man -w "${name##*.}" "${name%.*}")"
+            cmp "$f" "$page"
+          done
+          sudo ./uninstall.sh
+          left=0
+          for f in man/*; do
+            name="${f##*/}"
+            for d in /usr/local/share/man "$HOME/.local/share/man"; do
+              if [ -e "$d/man${name##*.}/$name" ]; then echo "LEFT BEHIND: $d/$name"; left=1; fi
+            done
+          done
+          exit "$left"
+
   license:
     name: license headers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Every tool carries an SPDX MIT header
+      - name: Every tool and man page carries an SPDX MIT header
         run: |
           missing=0
-          for f in bin/* tests/*.sh install.sh uninstall.sh; do
+          for f in bin/* man/* tests/*.sh install.sh uninstall.sh; do
             [ -f "$f" ] || continue
             if ! grep -q 'SPDX-License-Identifier: MIT' "$f"; then
               echo "MISSING LICENSE: $f"
               missing=1
             fi
           done
-          if [ "$missing" -eq 0 ]; then echo "all tools licensed"; fi
+          if [ "$missing" -eq 0 ]; then echo "all tools and pages licensed"; fi
           exit "$missing"

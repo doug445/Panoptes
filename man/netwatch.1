@@ -1,0 +1,90 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH NETWATCH 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+netwatch \- watch for network probes and ARP spoofing, and notify
+.SH SYNOPSIS
+\fBnetwatch\fR
+.SH DESCRIPTION
+\fBnetwatch\fR follows the kernel log for packets dropped by firewalld or ufw,
+watches the gateway\(cqs MAC address, and sends desktop notifications. It runs until
+you stop it and takes no options.
+.PP
+Your user must be allowed to read the kernel log: membership of the group
+\fBsystemd\-journal\fR, \fBadm\fR or \fBwheel\fR is usually enough. The firewall must log what it
+drops. With firewalld that is
+\fBsudo firewall\-cmd \-\-set\-log\-denied=all\fR.
+.SS Notifications
+.TP
+Sustained Attack
+One source sent at least five real probes a minute, for three minutes in a row. A
+real probe is a new TCP connection, or UDP to a port below 32768. Not silenced: your
+desktop may play a sound.
+.TP
+ARP Spoofing Detected
+The gateway\(cqs MAC address changed on the same network. Someone may be reading
+your traffic. Not silenced either. It comes once: after that, the new address
+counts as the right one. The log keeps both.
+.TP
+Port Scan Detected
+Five drops from one source within a minute. Silent, because on a busy network it
+is usually harmless.
+.TP
+NetWatch Summary
+Every five minutes, if anything was dropped. Silent.
+.TP
+Network Changed
+You joined another Wi-Fi network. Silent.
+.PP
+Broadcasts and device discovery (mDNS, SSDP, NetBIOS and the like) are ignored.
+.SH ENVIRONMENT
+.TP
+\fBNETWATCH_SOUND\fR
+Set to 1 to silence none of the notifications.
+.SH FILES
+.TP
+\fI\(ti/.local/share/netwatch/events.log\fR
+Every drop and alert. It grows without limit. \fBnettop\fR(1), \fBnetcheck\fR(1), \fBprobesource\fR(1) and
+\fBpanoptes\-triage\fR(1) read it.
+.TP
+\fI\(ti/.local/share/netwatch/gateway_mac\fR, \fI\(ti/.local/share/netwatch/gateway_ip\fR, \fI\(ti/.local/share/netwatch/current_ssid\fR
+What it knows about the current network.
+.SH EXAMPLES
+The installer does not start \fBnetwatch\fR. To run it in every session, save this as
+\fI\(ti/.config/systemd/user/netwatch.service\fR:
+.PP
+.RS 4
+.EX
+[Unit]
+Description=NetWatch
+.EE
+.RE
+.PP
+.RS 4
+.EX
+[Service]
+ExecStart=%h/.local/bin/netwatch
+Restart=on\-failure
+.EE
+.RE
+.PP
+.RS 4
+.EX
+[Install]
+WantedBy=default.target
+.EE
+.RE
+.PP
+and start it:
+.PP
+.RS 4
+.EX
+systemctl \-\-user daemon\-reload
+systemctl \-\-user enable \-\-now netwatch
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBprobesource\fR(1), \fBnettop\fR(1), \fBnetcheck\fR(1), \fBpanoptes\-triage\fR(1), \fBjournalctl\fR(1), \fBfirewall\-cmd\fR(1)

@@ -1,0 +1,98 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PROTON\-SETUP.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+proton\-setup.sh \- install the official Proton VPN app and command line
+.SH SYNOPSIS
+\fBsudo proton\-setup.sh\fR [\fB\-\-yes\fR] [\fB\-\-no\-tray\fR] [\fB\-\-no\-cli\fR] [\fB\-\-flatpak\fR] [\fB\-\-dry\-run\fR]
+.br
+\fBproton\-setup.sh \-\-check\fR [\fB\-\-no\-tray\fR] [\fB\-\-no\-cli\fR] [\fB\-\-flatpak\fR]
+.br
+\fBsudo proton\-setup.sh \-\-uninstall\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.SH DESCRIPTION
+\fBproton\-setup.sh\fR installs the Proton VPN desktop app, the \fBprotonvpn\fR command
+and the packages that the app\(cqs tray icon needs.
+.TP
+Debian, Ubuntu, Mint
+From Proton\(cqs repository. The signing key is pinned, and every step up to the
+first package is verified against it.
+.TP
+Fedora
+From Proton\(cqs repository. The keys of Fedora 41 to 44 are pinned. A later
+release has its own new key, which is verified when you run this: one valid key,
+fetched over HTTPS from Proton, in Proton\(cqs name and not for another release, that
+signs the repository\(cqs own package.
+.TP
+Arch
+From Arch\(cqs own extra repository.
+.TP
+other distributions
+The Flathub build, if Flatpak is installed. It has no command line.
+.PP
+If a key does not check out, it stops and installs nothing.
+.PP
+It is safe to run again: what is already there is left alone. It cannot sign you
+in. Do that once in the app, or with \fBprotonvpn signin \fR\fIusername\fR.
+.SH OPTIONS
+.TP
+\fB\-\-check\fR
+Report what is present and change nothing.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask before running the package manager.
+.TP
+\fB\-\-no\-tray\fR
+Leave out the tray icon packages.
+.TP
+\fB\-\-no\-cli\fR
+Leave out the \fBprotonvpn\fR command.
+.TP
+\fB\-\-flatpak\fR
+Install the Flathub build (com.protonvpn.www) on any distribution.
+.TP
+\fB\-\-uninstall\fR
+Remove the app, the command line and the repository. Your account and the
+profiles you imported stay. On Debian and Ubuntu this also runs
+\fBapt\-get autoremove\fR, which removes every package that nothing needs any more.
+.TP
+\fB\-\-dry\-run\fR
+Print every step and change nothing.
+.TP
+\fB\-\-trust\-new\-key\fR
+Does nothing. Accepted so that old scripts keep working.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Done. For \fB\-\-check\fR: the app, the command line and the tray packages are present;
+after a Flathub installation, add \fB\-\-flatpak\fR. For \fB\-\-uninstall\fR, also when a package
+could not be removed.
+.TP
+1
+A step failed or you answered no. For \fB\-\-check\fR: something is missing.
+.TP
+2
+Unknown option.
+.SH FILES
+.TP
+\fI/etc/apt/sources.list.d/protonvpn\-stable.sources\fR, \fI/usr/share/keyrings/protonvpn\-stable\-archive\-keyring.gpg\fR
+The repository and its key on Debian and Ubuntu.
+.TP
+\fI/etc/yum.repos.d/protonvpn\-stable.repo\fR
+The repository on Fedora.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+sudo proton\-setup.sh
+protonvpn signin <username>
+proton\-fallback on
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBproton\-fallback\fR(1), \fBwarp\-tray\fR(1), \fBwarp\-setup.sh\fR(8)

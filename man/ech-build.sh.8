@@ -1,0 +1,103 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH ECH\-BUILD.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+ech\-build.sh \- build a curl that supports Encrypted Client Hello
+.SH SYNOPSIS
+\fBech\-build.sh\fR [\fB\-\-full\fR] [\fB\-\-curl\-only\fR] [\fB\-\-jobs \fR\fIn\fR]
+.br
+\fBech\-build.sh \-\-check\fR | \fB\-\-verify\fR
+.br
+\fBsudo ech\-build.sh \-\-deps\fR
+.br
+\fBsudo ech\-build.sh \-\-uninstall\fR
+.SH DESCRIPTION
+Encrypted Client Hello (ECH) hides the name of the site you visit from everyone
+between you and it. Distributions build curl without it. \fBech\-build.sh\fR builds
+OpenSSL 4.0.4 into \fI/opt/openssl\-ech\fR, and curl against it into \fI/usr/local\fR.
+Updates of the distribution do not touch either one.
+.PP
+Only this curl uses the new OpenSSL. No shared library is installed, so no
+installed program can pick it up. Software that you compile yourself may find curl\(cqs
+headers and \fBcurl\-config\fR in \fI/usr/local\fR.
+.PP
+Run it as your normal user. It downloads the sources with \fBgit\fR(1), compiles, and
+calls \fBsudo\fR(8) to install. OpenSSL is the slow part.
+.PP
+Afterwards \fBcurl\fR means the new one, for \fBsudo\fR as well. It is a small build:
+without HTTP/3 and, unless you use \fB\-\-full\fR, without Kerberos and SSH. It has brotli,
+zstd and LDAP only if their development files are installed. If something needs
+more, call \fI/usr/bin/curl\fR, which stays installed.
+.SH OPTIONS
+.TP
+\fB\-\-check\fR
+Report what is installed, and build nothing.
+.TP
+\fB\-\-verify\fR
+Connect to a test site with the installed curl. It does not fall back to sending
+the name in the clear, so success is proof.
+.TP
+\fB\-\-deps\fR
+Install what is needed to build, without asking. Needs root.
+.TP
+\fB\-\-curl\-only\fR
+Build only curl, with the OpenSSL that is already in \fI/opt/openssl\-ech\fR.
+.TP
+\fB\-\-full\fR
+Ask for brotli, zstd, Kerberos, SSH and LDAP, for each library that is present.
+.TP
+\fB\-\-jobs \fR\fIn\fR
+Compile this many files at once. Default: one per processor.
+.TP
+\fB\-\-uninstall\fR
+Remove both after asking. The distribution\(cqs curl is used again.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Done. For \fB\-\-verify\fR: the connection was encrypted. \fB\-\-check\fR is always 0.
+.TP
+1
+A step failed, \fB\-\-verify\fR failed, you answered no, or the option is unknown. The test
+at the end of a build is only shown.
+.SH ENVIRONMENT
+.TP
+\fBOPENSSL_REPO\fR, \fBOPENSSL_BRANCH\fR
+Where OpenSSL comes from, and which branch or tag. Default: \fBopenssl\-4.0.4\fR.
+.TP
+\fBCURL_REPO\fR, \fBCURL_REF\fR
+The same for curl. Default: \fBmaster\fR. The two \fB_REPO\fR variables have no effect if
+\fBBUILD_DIR\fR already holds a copy: delete it first.
+.TP
+\fBOPENSSL_PREFIX\fR, \fBCURL_PREFIX\fR
+Where they are installed. \fB\-\-uninstall\fR deletes the whole \fBOPENSSL_PREFIX\fR
+directory.
+.TP
+\fBBUILD_DIR\fR
+Where they are built. Default: \fI\(ti/build\fR.
+.TP
+\fBECH_TEST_HOST\fR
+The site for \fB\-\-verify\fR. Default: defo.ie.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+sudo ech\-build.sh \-\-deps
+ech\-build.sh
+ech\-build.sh \-\-verify
+.EE
+.RE
+Use it. curl needs a secure lookup to find the key of the site:
+.PP
+.RS 4
+.EX
+curl \-\-ech hard \-\-doh\-url https://dns.cloudflare.com/dns\-query https://defo.ie/
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBech\-browsers.sh\fR(1), \fBcheckdns\fR(1), \fBpanoptes\-deps.sh\fR(8), \fBcurl\fR(1)

@@ -1,0 +1,108 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PERSISTCHECK 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+persistcheck \- list what runs at boot or login, and what changed
+.SH SYNOPSIS
+\fBpersistcheck\fR [\fB\-\-diff\fR] [\fB\-\-no\-save\fR] [\fIquery\fR ...]
+.br
+\fBpersistcheck \-\-baseline\fR
+.br
+\fBpersistcheck \-\-json\fR [\fIquery\fR ...]
+.SH DESCRIPTION
+\fBpersistcheck\fR lists what starts by itself on this machine, or gives
+someone a way in, and marks what is new (\fB+\fR) or gone (\fB\-\fR) since you last looked.
+Each run becomes the new point of comparison.
+.PP
+It asks osquery, with the same questions that \fBpersistwatch\fR(8) uses for its
+alerts. \fBendpoint\-setup.sh\fR(8) installs both.
+.PP
+Without root, scheduled jobs, SSH keys and sudo rules are incomplete. It uses
+\fBsudo\fR if that works without a password, and otherwise says that the list is
+incomplete. Such a run is saved too, so run it the same way each time, or the
+difference shows up as changes.
+.SS Queries
+Name one or more to see only those.
+.TP
+\fBsystemd_units_admin\fR
+systemd units and timers outside the distribution\(cqs directories. Those in
+\fI/usr/lib/systemd\fR are not listed, not even if a package has just added them.
+.TP
+\fBcrontab\fR, \fBstartup_items\fR
+Cron jobs, and programs that start with the desktop.
+.TP
+\fBkernel_modules\fR
+Loaded kernel modules.
+.TP
+\fBauthorized_keys\fR, \fBsudoers\fR, \fBusers\fR
+SSH keys that may log in, sudo rules, and accounts: root and those with a user ID of
+1000 or more.
+.TP
+\fBsuid_bin\fR
+Programs that run with their owner\(cqs rights.
+.TP
+\fBlistening_ports\fR
+Programs that accept connections from outside this machine.
+.TP
+\fBdeleted_binaries\fR
+Running programs whose file is gone.
+.TP
+\fBhook_files\fR, \fBhook_dirs\fR, \fBuser_hooks\fR
+Shell start-up files and other files that run by themselves.
+.SH OPTIONS
+.TP
+\fB\-\-diff\fR
+Show only what changed.
+.TP
+\fB\-\-baseline\fR
+Accept the present state: save it, and print only the counts.
+.TP
+\fB\-\-json\fR
+Print the rows as JSON. Does not save, and always exits with 0.
+.TP
+\fB\-\-no\-save\fR
+Do not update the point of comparison.
+.SH EXIT STATUS
+.TP
+0
+Nothing changed, or there was nothing to compare with.
+.TP
+1
+Something changed.
+.TP
+2
+osquery or its list of queries is missing, or a query is unknown.
+.SH FILES
+.TP
+\fI\(ti/.local/state/panoptes/persistcheck.json\fR
+The last state. \fBXDG_STATE_HOME\fR moves it.
+.TP
+\fI/etc/osquery/packs/panoptes\-persistence.conf\fR
+The queries.
+.SH EXAMPLES
+What changed since last time, without forgetting it:
+.PP
+.RS 4
+.EX
+persistcheck \-\-diff \-\-no\-save
+.EE
+.RE
+.PP
+Only accounts and SSH keys:
+.PP
+.RS 4
+.EX
+persistcheck \-\-no\-save users authorized_keys
+.EE
+.RE
+.SH NOTES
+When you name queries, only those are saved, and the saved state of the others is
+lost. Add \fB\-\-no\-save\fR to keep it.
+.PP
+There is no \fB\-\-help\fR. An option that it does not know is ignored, and the run is
+saved as usual.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBpersistwatch\fR(8), \fBendpoint\-setup.sh\fR(8), \fBpanoptes\-triage\fR(1)

@@ -1,0 +1,130 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PROTON\-FALLBACK 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+proton\-fallback \- use Proton VPN in place of Cloudflare WARP, and switch back
+.SH SYNOPSIS
+\fBproton\-fallback\fR [\fB\-\-dry\-run\fR] \fBon\fR [\fB\-\- \fR\fIconnect arguments\fR]
+.br
+\fBproton\-fallback\fR [\fB\-\-dry\-run\fR] \fBoff\fR | \fBtoggle\fR
+.br
+\fBproton\-fallback status\fR | \fBstate\fR
+.br
+\fBproton\-fallback\fR [\fB\-\-dry\-run\fR] \fBimport \fR\fIfile\fR [\fB\-\-keep\-dns\fR]
+.SH DESCRIPTION
+Two tunnels cannot share this machine: if another one takes over while WARP\(cqs
+daemon runs, WARP can lock up with its firewall loaded and the internet stops.
+\fBproton\-fallback\fR therefore parks WARP with \fBwarp\-killswitch park\fR before it
+connects Proton VPN, and brings WARP back when Proton VPN goes off.
+.PP
+A WARP that you took down yourself stays down.
+.PP
+Run it as your normal user. It uses \fBsudo\fR without a password for
+\fBwarp\-killswitch\fR(8). If that is not allowed, it does not connect. If
+\fBwarp\-killswitch\fR is not installed, it only disconnects WARP, which can then still
+lock up.
+.SH COMMANDS
+.TP
+\fBon\fR
+Park WARP, connect Proton VPN and wait for the tunnel. Arguments after \fB\-\-\fR go to
+the Proton VPN command line, for example a country. If it fails, WARP stays parked
+and you have no tunnel: \fBoff\fR brings WARP back.
+.TP
+\fBoff\fR
+Disconnect Proton VPN if it is connected. If WARP was parked, rebuild it.
+.TP
+\fBtoggle\fR
+\fBoff\fR when connected, otherwise \fBon\fR.
+.TP
+\fBstatus\fR
+Show how Proton VPN is driven, the tunnel, and WARP.
+.TP
+\fBstate\fR
+Print \fBconnected\fR or \fBdisconnected\fR.
+.TP
+\fBimport \fR\fIfile\fR
+Add a WireGuard (\fB.conf\fR) or OpenVPN (\fB.ovpn\fR) file from account.proton.me to
+NetworkManager. It does not connect by itself. Your own DNS servers stay in use
+over it, unless you add \fB\-\-keep\-dns\fR for Proton\(cqs.
+.IP
+The profile gets the name of the file. If \(lqproton\(rq is not part of it, set
+\fBPROTON_NM_CONNECTION\fR to that name, or \fBon\fR will not find it.
+.SH OPTIONS
+.TP
+\fB\-\-dry\-run\fR
+Change nothing, and show what would be done in outline. Messages such as \(lqWARP
+parked\(rq and the notifications appear all the same.
+.TP
+\fB\-\-keep\-dns\fR
+With \fBimport\fR: use Proton\(cqs DNS server, which has their filtering.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SS How it drives Proton VPN
+The first of these that is present is used. \fBPROTON_DRIVER\fR chooses one.
+.TP
+\fBcli\fR
+The official \fBprotonvpn\fR command. It cannot act while the desktop app is open;
+the app\(cqs window is used then.
+.TP
+\fBnm\fR
+A NetworkManager profile with \(lqproton\(rq in its name.
+.TP
+\fBwg\fR
+A \fBwg\-quick\fR(8) file, \fI/etc/wireguard/*proton*.conf\fR. Needs \fBsudo\fR without a
+password for \fBwg\-quick\fR, and for \fBfind\fR to look in that directory.
+.TP
+\fBapp\fR
+The desktop app. It opens, and you click Connect.
+.SH EXIT STATUS
+.TP
+0
+Done. For \fBstatus\fR and \fBstate\fR: connected.
+.TP
+1
+Failed. For \fBstatus\fR and \fBstate\fR: not connected.
+.TP
+2
+No command or an unknown one, or a file to import that cannot be read or is neither
+\fB.conf\fR nor \fB.ovpn\fR.
+.TP
+3
+There is no Proton VPN client or profile to use.
+.SH ENVIRONMENT
+These can also be set in the file below. The environment wins.
+.TP
+\fBPROTON_DRIVER\fR
+\fBcli\fR, \fBnm\fR, \fBwg\fR or \fBapp\fR.
+.TP
+\fBPROTON_NM_CONNECTION\fR
+The NetworkManager profile to use.
+.TP
+\fBPROTON_WG_CONF\fR
+The \fBwg\-quick\fR file to use.
+.TP
+\fBPROTON_APP_CMD\fR
+The command that opens the app.
+.TP
+\fBPROTON_CONNECT_ARGS\fR
+Arguments for \fBon\fR when you give none.
+.TP
+\fBPROTON_TIMEOUT\fR
+Seconds to wait for the tunnel. Default: 45. For the app, twice that.
+.SH FILES
+.TP
+\fI\(ti/.config/panoptes/proton.conf\fR
+Settings, one \fIKEY\fR\fB=\fR\fIvalue\fR per line, in shell syntax.
+.SH EXAMPLES
+Connect through Switzerland, then go back to WARP:
+.PP
+.RS 4
+.EX
+proton\-fallback on \-\- \-\-country CH
+proton\-fallback off
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBproton\-setup.sh\fR(8), \fBwarp\-killswitch\fR(8), \fBwarp\-tray\fR(1), \fBnmcli\fR(1), \fBwg\-quick\fR(8)

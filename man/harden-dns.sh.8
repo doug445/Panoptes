@@ -1,0 +1,173 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH HARDEN\-DNS.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+harden\-dns.sh \- encrypted, validated DNS through systemd-resolved, on every network
+.SH SYNOPSIS
+\fBsudo harden\-dns.sh\fR [\fB\-\-dry\-run\fR] [\fB\-\-strict\fR | \fB\-\-opportunistic\fR] [\fB\-\-ai\-nta\fR] [\fB\-\-no\-lock\fR] [\fB\-\-skip\-nm\fR] [\fB\-\-skip\-resolved\fR]
+.br
+\fBharden\-dns.sh \-\-check\fR [\fB\-\-strict\fR | \fB\-\-opportunistic\fR] [\fB\-\-quiet\fR] [\fB\-\-no\-live\fR] [\fB\-\-skip\-nm\fR]
+.br
+\fBharden\-dns.sh \-\-help\fR
+.SH DESCRIPTION
+\fBharden\-dns.sh\fR sends every lookup on this machine to one fixed list of DNS
+servers, encrypted with DNS-over-TLS and validated with DNSSEC, and makes every
+network connection refuse the servers its router hands out. The default servers
+are AdGuard (ad and tracker filtering), then Quad9.
+.PP
+It needs a running \fBsystemd\-resolved\fR; without it, it changes nothing and says how
+to start it. If NetworkManager is not running, it warns and sets up resolved only.
+.PP
+It is safe to run again: what is already right is left alone. A file it has to
+change is copied to \fIfile\fR\fB.bak.\fR\fItime\fR first. Every real run ends with the same
+check as \fB\-\-check\fR.
+.SS What it sets up
+.IP \(bu 2
+NetworkManager hands DNS to \fBsystemd\-resolved\fR, and every saved connection
+gets \fBignore\-auto\-dns\fR. That includes VPN profiles: names that only a company\(cqs own
+DNS server knows stop resolving.
+.IP \(bu 2
+A NetworkManager dispatcher hook does the same for every Wi-Fi or Ethernet
+network joined later.
+.IP \(bu 2
+\fI/etc/systemd/resolved.conf\fR holds the policy and is locked with
+\fBchattr +i\fR. Multicast DNS and LLMNR are turned off in it.
+.IP \(bu 2
+\fBpanoptes\-dns\-primary.timer\fR returns resolved to the first server. resolved
+moves down its list after one timed-out lookup (a resume, a change of Wi-Fi) and
+never moves back by itself. Once a minute the timer checks, and reloads resolved
+when it is on a later server and the first one answers again.
+.SS Policy
+The policy is strict unless you choose otherwise: a lookup is encrypted and
+validated, or it fails. The policy is recorded in \fBresolved.conf\fR, so a later run
+or \fB\-\-check\fR keeps it until you pass the other flag.
+.PP
+The servers are not recorded. A later run without \fBPRIMARY_DNS\fR puts the default
+servers back, and replaces changes made by hand or with \fBdns\-toggle\fR(8).
+.SH OPTIONS
+.TP
+\fB\-\-check\fR
+Check the configuration and the live resolver, and change nothing. Needs no
+root.
+.TP
+\fB\-\-strict\fR
+DNSSEC=yes and DNSOverTLS=yes. This is the default.
+.TP
+\fB\-\-opportunistic\fR
+DNSSEC=allow-downgrade and DNSOverTLS=opportunistic: encrypted and validated
+whenever the network allows it. The sign-in page of a hotel or airport network
+still resolves, but a network can force plain DNS.
+.TP
+\fB\-\-ai\-nta\fR
+Switch off local DNSSEC validation for the \fBai.\fR zone only.
+systemd-resolved rejects that zone\(cqs proofs, so with DNSSEC on its names can
+fail. \fB\-\-check\fR says when you need this.
+.TP
+\fB\-\-no\-lock\fR
+Do not lock \fBresolved.conf\fR. A file that was already locked is locked again.
+.TP
+\fB\-\-skip\-nm\fR
+Leave NetworkManager alone. With \fB\-\-check\fR, skip its checks.
+.TP
+\fB\-\-skip\-resolved\fR
+Leave \fBresolved.conf\fR and the timer alone. \fB\-\-ai\-nta\fR then does nothing. The check
+at the end still tests them.
+.TP
+\fB\-n\fR, \fB\-\-dry\-run\fR
+Print every step and change nothing. Needs root.
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+With \fB\-\-check\fR: print only the problems and the summary.
+.TP
+\fB\-\-no\-live\fR
+With \fB\-\-check\fR: do no test lookups.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Hardened, or a dry run finished.
+.TP
+1
+The check found a problem, or a step failed.
+.TP
+2
+Unknown option, or an invalid policy value.
+.SH ENVIRONMENT
+These override the flags and the recorded policy. With \fBsudo\fR, put them after
+it: \fBsudo DNSSEC_MODE=allow\-downgrade harden\-dns.sh\fR.
+.TP
+\fBPRIMARY_DNS\fR
+The servers, in order, separated by spaces, each as \fIaddress\fR\fB#\fR\fIhostname\fR. The
+hostname is what the TLS certificate is checked against.
+.TP
+\fBFALLBACK_DNS\fR
+The \fBFallbackDNS=\fR list. resolved uses it only when it knows no other server.
+.TP
+\fBDOMAINS\fR
+The \fBDomains=\fR value. The default \fB\(ti.\fR sends every lookup to these servers.
+.TP
+\fBDNSSEC_MODE\fR
+\fByes\fR, \fBallow\-downgrade\fR or \fBno\fR.
+.TP
+\fBDOT_MODE\fR
+\fByes\fR, \fBopportunistic\fR or \fBno\fR. If only one of these two is set, the other becomes
+\fByes\fR.
+.TP
+\fBCHECK_NAME\fR, \fBCHECK_AI_NAME\fR, \fBCHECK_BOGUS_NAME\fR
+The names the live check looks up. Defaults: example.com, claude.ai and
+dnssec-failed.org, which must be rejected.
+.SH FILES
+.TP
+\fI/etc/systemd/resolved.conf\fR
+The policy and the servers.
+.TP
+\fI/etc/NetworkManager/conf.d/00\-resolved\-dns.conf\fR
+Sends NetworkManager\(cqs DNS to resolved.
+.TP
+\fI/etc/NetworkManager/dispatcher.d/50\-panoptes\-dns\fR
+The hook for networks joined later.
+.TP
+\fI/usr/local/libexec/panoptes\-dns\-primary\fR
+The program that the timer runs.
+.TP
+\fI/etc/systemd/system/panoptes\-dns\-primary.service\fR, \fI/etc/systemd/system/panoptes\-dns\-primary.timer\fR
+The return to the first server.
+.TP
+\fI/etc/dnssec\-trust\-anchors.d/panoptes\-ai.negative\fR
+Written by \fB\-\-ai\-nta\fR.
+.SH EXAMPLES
+See what would change, then do it:
+.PP
+.RS 4
+.EX
+sudo harden\-dns.sh \-\-dry\-run
+sudo harden\-dns.sh
+.EE
+.RE
+.PP
+Check it later, showing only problems:
+.PP
+.RS 4
+.EX
+harden\-dns.sh \-\-check \-\-quiet
+.EE
+.RE
+.PP
+Edit \fBresolved.conf\fR by hand:
+.PP
+.RS 4
+.EX
+sudo chattr \-i /etc/systemd/resolved.conf
+.EE
+.RE
+.SH NOTES
+\fBuninstall.sh\fR does not undo any of this. Its header lists the files to remove.
+Also remove the file that \fB\-\-ai\-nta\fR wrote, and set \fBipv4.ignore\-auto\-dns\fR and
+\fBipv6.ignore\-auto\-dns\fR back to \fBno\fR on each connection with \fBnmcli\fR(1).
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBcheckdns\fR(1), \fBaudit\-dns.sh\fR(8), \fBdns\-toggle\fR(8), \fBresolved.conf\fR(5), \fBresolvectl\fR(1), \fBNetworkManager.conf\fR(5), \fBchattr\fR(1)

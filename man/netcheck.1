@@ -1,0 +1,56 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH NETCHECK 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+netcheck \- network security report for this machine
+.SH SYNOPSIS
+\fBnetcheck\fR
+.SH DESCRIPTION
+\fBnetcheck\fR prints one report on the state of the network and its protections.
+It changes nothing and takes no options. Run it as your normal user; it calls
+\fBsudo\fR(8) for the parts that need root.
+.PP
+The report covers:
+.IP \(bu 2
+the firewall (firewalld or ufw): what happens to unsolicited traffic, and what
+is open. With firewalld that is the default zone only;
+\fBfirewall\-cmd \-\-get\-active\-zones\fR shows whether an interface is in another one;
+.IP \(bu 2
+listening TCP ports, marked as local only or exposed to the network, with the
+process if it is yours. UDP ports are not shown;
+.IP \(bu 2
+Cloudflare WARP, and whether traffic really leaves through it;
+.IP \(bu 2
+DNS: the current server, and live tests that DNSSEC rejects a forged answer
+and that lookups use DNS-over-TLS;
+.IP \(bu 2
+each Wi-Fi adapter: network, band, channel, speed, and whether the hardware MAC
+address is hidden;
+.IP \(bu 2
+the devices on the local network, with the vendor of each;
+.IP \(bu 2
+packets that the firewall dropped in the last five minutes, and the top sources
+in the \fBnetwatch\fR(1) log;
+.IP \(bu 2
+whether the user service \fBnetwatch\fR is running;
+.IP \(bu 2
+the addresses of every interface.
+.PP
+It scans the local network with \fBarp\-scan\fR(1), if installed, and looks up the
+owners of public addresses with \fBwhois\fR(1). Without them it falls back to what the
+kernel already knows.
+.PP
+Dropped packets are shown only if the firewall logs them and your user may read the
+kernel log, as for \fBnetwatch\fR(1). Otherwise the report says that there were none.
+.SH FILES
+.TP
+\fI\(ti/.local/share/netwatch/events.log\fR
+The log of \fBnetwatch\fR, read for the top sources.
+.TP
+\fI/usr/share/hwdata/oui.txt\fR
+Vendor names.
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBnetwatch\fR(1), \fBnettop\fR(1), \fBprobesource\fR(1), \fBcheckdns\fR(1), \fBss\fR(8)

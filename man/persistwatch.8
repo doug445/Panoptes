@@ -1,0 +1,94 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PERSISTWATCH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+persistwatch \- notify when something new starts to run at boot or login
+.SH SYNOPSIS
+\fBpersistwatch\fR [\fB\-\-once\fR] [\fB\-\-from\-start\fR]
+.br
+\fBpersistwatch \-\-test\fR
+.SH DESCRIPTION
+\fBpersistwatch\fR follows the results of osquery and shows a notification on every
+desktop session when something new appears that starts by itself or opens a way
+in: a systemd unit, a scheduled job, a program that starts with the desktop, a
+kernel module, an SSH key, a sudo rule, a setuid program, a listening port, a
+process whose file was deleted, a changed start-up file, or an account.
+.PP
+It normally runs as the service \fBpersistwatch.service\fR, which
+\fBendpoint\-setup.sh\fR(8) installs. It must run as root.
+.PP
+It covers what \fBpersistcheck\fR(1) lists, with the same limits. osquery looks every
+five to ten minutes, so a notification can be that late, and what comes and goes in
+between is missed. A unit that starts or stops, or a server that restarts, can be
+reported as new as well.
+.PP
+A burst of more than eight changes becomes one notification, and so does the list
+of what already existed when osquery started. Things that disappear are written to
+the log only.
+.SH OPTIONS
+.TP
+\fB\-\-once\fR
+Handle what is new, then exit.
+.TP
+\fB\-\-from\-start\fR
+Forget the position, and read the whole results file again.
+.TP
+\fB\-\-test\fR
+Send a test notification and exit. Run it with \fBsudo\fR.
+.SH EXIT STATUS
+1 if it is not run as root. \fB\-\-test\fR always gives 0: look for the notification.
+.SH ENVIRONMENT
+.TP
+\fBPERSISTWATCH_SOUND\fR
+Set to 1 for urgent notifications that make a sound. They are silent otherwise.
+.TP
+\fBPERSISTWATCH_RESULTS\fR, \fBPERSISTWATCH_LOG\fR, \fBPERSISTWATCH_STATE_DIR\fR
+Other places for the files below.
+.SH FILES
+.TP
+\fI/var/log/osquery/osqueryd.results.log\fR
+The results that it follows.
+.TP
+\fI/var/log/persistwatch.log\fR
+Everything it saw.
+.TP
+\fI/var/lib/persistwatch/position\fR
+How far it has read.
+.SH EXAMPLES
+Check that notifications arrive:
+.PP
+.RS 4
+.EX
+sudo persistwatch \-\-test
+.EE
+.RE
+.PP
+Turn the sound on:
+.PP
+.RS 4
+.EX
+sudo systemctl edit persistwatch
+.EE
+.RE
+.PP
+and add:
+.PP
+.RS 4
+.EX
+[Service]
+Environment=PERSISTWATCH_SOUND=1
+.EE
+.RE
+.PP
+then restart it:
+.PP
+.RS 4
+.EX
+sudo systemctl restart persistwatch
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBpersistcheck\fR(1), \fBendpoint\-setup.sh\fR(8), \fBpanoptes\-triage\fR(1)

@@ -1,0 +1,125 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH PANOPTES\-TRIAGE 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+panoptes\-triage \- one timeline of what every sensor on this machine saw
+.SH SYNOPSIS
+\fBpanoptes\-triage\fR [\fB\-\-since \fR\fIwhen\fR] [\fB\-v\fR] [\fB\-\-min\-severity \fR\fIlevel\fR] [\fB\-\-sources \fR\fIlist\fR] [\fB\-\-window \fR\fIminutes\fR] [\fB\-\-include\-initial\fR] [\fB\-\-format text\fR|\fBjson\fR|\fBprompt\fR] [\fB\-\-max\-events \fR\fIn\fR]
+.br
+\fBpanoptes\-triage \-\-list\-sources\fR
+.br
+\fBpanoptes\-triage \-\-version\fR
+.SH DESCRIPTION
+Each sensor judges only its own events, but an intrusion leaves traces in
+several. \fBpanoptes\-triage\fR collects them into one timeline, ordered by time and
+ranked by severity, and groups events that happened close together, if they come
+from different sensors or include an alert. Package installations nearby are shown with them, because they are the
+usual innocent explanation.
+.PP
+It is read-only. It says which of the installed sensors are not running, and which
+sources it could not read.
+.PP
+Run it with \fBsudo\fR(8) for the complete picture: auditd, the AIDE report and the
+OpenSnitch rules need root. The logs in your home directory are still found.
+.SS Sources
+.TP
+\fBsensors\fR
+Whether each sensor is running.
+.TP
+\fBpersistence\fR
+\fBpersistwatch\fR(8): what started to run at boot or login.
+.TP
+\fBnetwatch\fR
+\fBnetwatch\fR(1): firewall drops, ARP, network changes.
+.TP
+\fBkillswitch\fR
+\fBwarp\-killswitch\fR(8) and its watchdog.
+.TP
+\fBopensnitch\fR
+New rules in the application firewall.
+.TP
+\fBefi\-tripwire\fR, \fBaide\fR
+Integrity checks of the boot partition and the system files, where installed.
+.TP
+\fBjournal\fR
+sudo, sshd, USB devices, promiscuous mode, crashes.
+.TP
+\fBauth\fR
+Failed logins from every service.
+.TP
+\fBauditd\fR
+Hits on audit rules that have a key.
+.TP
+\fBpackages\fR
+What the package manager did. On rpm systems, removed packages are not shown.
+.SH OPTIONS
+.TP
+\fB\-\-since \fR\fIwhen\fR
+Where to start: \fB90m\fR, \fB12h\fR, \fB7d\fR, a date (\fB2026\-11\-20\fR) or a date and time in
+quotes (\fB\(aq2026\-11\-20 14:00\(aq\fR). Default: \fB24h\fR.
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Show every event. The same as \fB\-\-min\-severity context\fR.
+.TP
+\fB\-\-min\-severity \fR\fIlevel\fR
+The lowest level to show: \fBcontext\fR, \fBinfo\fR, \fBnotice\fR or \fBalert\fR. Default:
+\fBnotice\fR for text, \fBinfo\fR for prompt, everything for json.
+.TP
+\fB\-\-sources \fR\fIlist\fR
+Read only these sources, separated by commas.
+.TP
+\fB\-\-list\-sources\fR
+List the sources and exit.
+.TP
+\fB\-\-window \fR\fIminutes\fR
+How close together events must be to be grouped. Default: 15.
+.TP
+\fB\-\-include\-initial\fR
+Include what \fBpersistwatch\fR listed when it started, which all existed before. These
+have the lowest severity: add \fB\-v\fR to see them.
+.TP
+\fB\-\-format text\fR|\fBjson\fR|\fBprompt\fR
+\fBtext\fR is for reading, \fBjson\fR for programs. \fBprompt\fR wraps the timeline in
+instructions for a language model, and marks the data as untrusted. Nothing is
+sent anywhere: you decide where to paste it.
+.TP
+\fB\-\-max\-events \fR\fIn\fR
+At most this many events with \fB\-\-format prompt\fR; the least severe go first.
+Default: 400.
+.TP
+\fB\-\-version\fR
+Print the version of \fBpanoptes\-triage\fR and exit.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+0 if the timeline was printed, whatever is in it. 2 for a wrong option or value.
+.SH ENVIRONMENT
+.TP
+\fBPANOPTES_TRIAGE_\fR\fINAME\fR
+Read a log from another place. The names are \fBPERSISTWATCH_LOG\fR,
+\fBKILLSWITCH_LOG\fR, \fBOPENSNITCH_LOG\fR, \fBOPENSNITCH_RULES\fR, \fBEFI_TRIPWIRE_LOG\fR,
+\fBAIDE_LOG\fR, \fBAUDIT_RULES\fR, \fBFAILLOCK_CONF\fR, \fBFAILLOCK_DIR\fR, \fBPAM_DIR\fR, \fBDPKG_LOG\fR
+and \fBPACMAN_LOG\fR.
+.SH EXAMPLES
+The last day, then the whole week in detail:
+.PP
+.RS 4
+.EX
+sudo panoptes\-triage
+sudo panoptes\-triage \-\-since 7d \-v
+.EE
+.RE
+.PP
+Only two sensors:
+.PP
+.RS 4
+.EX
+panoptes\-triage \-\-sources persistence,netwatch
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBpersistwatch\fR(8), \fBpersistcheck\fR(1), \fBnetwatch\fR(1), \fBprobesource\fR(1), \fBwarp\-killswitch\fR(8), \fBjournalctl\fR(1), \fBausearch\fR(8)

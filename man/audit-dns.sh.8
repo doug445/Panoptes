@@ -1,0 +1,55 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH AUDIT\-DNS.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+audit\-dns.sh \- show everything on this machine that can set DNS
+.SH SYNOPSIS
+\fBsudo audit\-dns.sh\fR
+.SH DESCRIPTION
+\fBaudit\-dns.sh\fR prints the usual places that control name resolution on this
+machine, and where a network or a VPN could push its own DNS servers in.
+It is read-only and takes no options.
+.PP
+It runs without root too, but the VPN configurations are usually readable by
+root only, so that part of the report is then incomplete. It says so at the
+top.
+.PP
+The report covers, in order:
+.IP \(bu 2
+the host and distribution;
+.IP \(bu 2
+the active resolver (\fBsystemd\-resolved\fR, \fBdnsmasq\fR, \fBunbound\fR, \fBbind9\fR,
+\fBnamed\fR, \fBpdns\-recursor\fR) and what \fI/etc/resolv.conf\fR is or points to;
+.IP \(bu 2
+the upstream servers in use, and the DNS-over-TLS and DNSSEC state;
+.IP \(bu 2
+NetworkManager: the DNS settings in its configuration files, and
+\fBignore\-auto\-dns\fR on every connection;
+.IP \(bu 2
+\fBsystemd\-networkd\fR and \fBdhclient\fR, where present;
+.IP \(bu 2
+\fI/etc/systemd/resolved.conf\fR with its drop-ins, and whether the file is
+locked with \fBchattr +i\fR;
+.IP \(bu 2
+VPN clients that can push DNS: OpenVPN, WireGuard, Tailscale, Mullvad;
+.IP \(bu 2
+when the DNS-related files were last changed.
+.PP
+From WireGuard files it prints only the lines that concern DNS or run scripts, and
+from OpenVPN files only the DNS options and the update-resolv scripts; never the
+keys. It does not read the drop-ins that packages put under \fI/usr/lib\fR.
+.SH EXIT STATUS
+Always 0. The report is for reading: a line that starts with \fB!\fR deserves a
+look. \fBharden\-dns.sh \-\-check\fR is the one to use in a script.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+sudo audit\-dns.sh
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBharden\-dns.sh\fR(8), \fBcheckdns\fR(1), \fBresolvectl\fR(1), \fBresolved.conf\fR(5)

@@ -1,0 +1,108 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH WARP\-SETUP.SH 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+warp\-setup.sh \- install, register and connect Cloudflare WARP
+.SH SYNOPSIS
+\fBsudo warp\-setup.sh\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.br
+\fBsudo warp\-setup.sh \-\-install\-only\fR [\fB\-\-dry\-run\fR]
+.br
+\fBwarp\-setup.sh \-\-register\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.br
+\fBwarp\-setup.sh \-\-mode \fR\fImode\fR
+.br
+\fBwarp\-setup.sh \-\-check\fR
+.br
+\fBsudo warp\-setup.sh \-\-uninstall\fR [\fB\-\-yes\fR] [\fB\-\-dry\-run\fR]
+.SH DESCRIPTION
+No distribution packages Cloudflare WARP. \fBwarp\-setup.sh\fR adds Cloudflare\(cqs own
+repository with signature checking on, installs the client, registers this
+device, connects, installs the kill-switch service of \fBwarp\-killswitch\fR(8), and
+checks that traffic goes through the tunnel.
+.PP
+Registering creates a device record at Cloudflare, so it asks first.
+.PP
+WARP is set to \fBtunnel_only\fR: it carries your traffic and leaves DNS to
+\fBsystemd\-resolved\fR. In its other modes WARP answers DNS itself, which works
+against \fBharden\-dns.sh\fR(8) and \fBdns\-toggle\fR(8).
+.PP
+It works on the Fedora/RHEL and the Debian/Ubuntu families, for which Cloudflare
+publishes packages. If there is no repository yet for a new Fedora release, it
+uses the newest one that exists and says so. On Arch, build
+cloudflare-warp-bin from the AUR, start it with
+\fBsudo systemctl enable \-\-now warp\-svc\fR, and run \fBwarp\-setup.sh \-\-register\fR and then
+\fBsudo warp\-killswitch install\fR.
+.SH OPTIONS
+.TP
+\fB\-\-install\-only\fR
+Add the repository, install the client and the kill-switch service, and stop
+there.
+.TP
+\fB\-\-register\fR
+Register this device if necessary, set the mode and connect. The client must be
+installed and its daemon running.
+.TP
+\fB\-\-mode \fR\fImode\fR
+Set the mode and exit: \fBtunnel_only\fR, \fBwarp\fR, \fBdoh\fR, \fBwarp+doh\fR, \fBdot\fR,
+\fBwarp+dot\fR or \fBproxy\fR.
+.TP
+\fB\-\-check\fR
+Report what is installed, registered and connected, and change nothing.
+.TP
+\fB\-\-uninstall\fR
+Remove the client and the repository. The record at Cloudflare stays; to delete
+it too, run \fBwarp\-cli registration delete\fR first. The kill-switch service stays as
+well; \fBsudo warp\-killswitch uninstall\fR removes it.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask before registering or removing.
+.TP
+\fB\-\-dry\-run\fR
+Print the steps and change nothing. Without the client, a dry run of the whole
+setup stops with an error after the installation steps, because it cannot look
+further.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
+.SH EXIT STATUS
+.TP
+0
+Done. Read the output all the same: a tunnel that carries no traffic, a mode that
+could not be set and a failed step of \fB\-\-uninstall\fR are reported, but still give 0.
+.TP
+1
+A step failed, you answered no, the option is unknown, or there is no package for
+this distribution.
+.SH ENVIRONMENT
+.TP
+\fBWARP_MODE\fR
+The mode to set when connecting. Default: \fBtunnel_only\fR.
+.SH FILES
+.TP
+\fI/etc/yum.repos.d/cloudflare\-warp.repo\fR
+The repository on Fedora and RHEL.
+.TP
+\fI/etc/apt/sources.list.d/cloudflare\-client.list\fR, \fI/usr/share/keyrings/cloudflare\-warp\-archive\-keyring.gpg\fR
+The repository and its key on Debian and Ubuntu.
+.SH EXAMPLES
+Install everything without questions:
+.PP
+.RS 4
+.EX
+sudo warp\-setup.sh \-\-yes
+.EE
+.RE
+.PP
+\fBcheckdns\fR says that WARP is handling DNS:
+.PP
+.RS 4
+.EX
+warp\-setup.sh \-\-mode tunnel_only
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBwarp\-killswitch\fR(8), \fBwarp\-tray\fR(1), \fBcheckdns\fR(1), \fBharden\-dns.sh\fR(8), \fBwarp\-cli\fR(1)

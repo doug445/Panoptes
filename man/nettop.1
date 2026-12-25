@@ -1,0 +1,48 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH NETTOP 1 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+nettop \- list who the firewall drops most, with vendor and host name
+.SH SYNOPSIS
+\fBnettop\fR
+.SH DESCRIPTION
+\fBnettop\fR counts the dropped packets in the \fBnetwatch\fR(1) log by source address and
+prints the sources, busiest first. The columns are:
+.IP \(bu 2
+the number of drops;
+.IP \(bu 2
+the address;
+.IP \(bu 2
+the MAC address, for devices on the local network;
+.IP \(bu 2
+the vendor of the device, or the owner of a public address;
+.IP \(bu 2
+the host name, if it has one.
+.PP
+A dash means unknown. An unknown host name is left empty. It takes no options.
+.PP
+It scans the local network once with \fBarp\-scan\fR(1), if installed, through
+\fBsudo\fR(8). Owners of public addresses come from \fBwhois\fR(1), so a long list takes a
+while.
+.SH EXIT STATUS
+1 if the log cannot be read, which usually means that \fBnetwatch\fR has never run.
+.SH FILES
+.TP
+\fI\(ti/.local/share/netwatch/events.log\fR
+The log that it counts.
+.TP
+\fI/usr/share/hwdata/oui.txt\fR
+Vendor names.
+.SH EXAMPLES
+The ten busiest sources:
+.PP
+.RS 4
+.EX
+nettop | head
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBnetwatch\fR(1), \fBprobesource\fR(1), \fBnetcheck\fR(1)

@@ -1,0 +1,48 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH DNS\-TOGGLE 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+dns\-toggle \- switch the DNS servers between AdGuard and Cloudflare
+.SH SYNOPSIS
+\fBsudo dns\-toggle\fR
+.SH DESCRIPTION
+\fBdns\-toggle\fR switches \fBsystemd\-resolved\fR from one filtering resolver to the
+other, and back on the next run:
+.IP \(bu 2
+AdGuard, 94.140.14.14 and 94.140.15.15: blocks ads and trackers;
+.IP \(bu 2
+Cloudflare, 1.1.1.2 and 1.0.0.2: blocks malware, but not ads.
+.PP
+Quad9 (9.9.9.9) stays last in both lists, for when the others do not answer.
+.PP
+It takes no options. It rewrites the \fBDNS=\fR and \fBFallbackDNS=\fR lines of
+\fI/etc/systemd/resolved.conf\fR, restarts \fBsystemd\-resolved\fR and drops what it had
+learned about the servers. If the file was locked with \fBchattr +i\fR, it is
+unlocked for the change and locked again, also when a step fails.
+.PP
+Run \fBharden\-dns.sh\fR(8) first. \fBdns\-toggle\fR does not turn encryption on, and in a
+\fBresolved.conf\fR without active \fBDNS=\fR and \fBFallbackDNS=\fR lines, such as the
+distribution\(cqs own, it changes nothing and reports no error.
+.PP
+The two lists are fixed. For other servers, set \fBPRIMARY_DNS\fR for
+\fBharden\-dns.sh\fR(8), and do not run \fBdns\-toggle\fR afterwards: it replaces them.
+.SH FILES
+.TP
+\fI/etc/systemd/resolved.conf\fR
+The file it changes.
+.TP
+\fI/etc/sudoers.d/panoptes\-dns\-toggle\fR
+Written by a full install, so that \fBdns\-tray\fR(1) can run \fBdns\-toggle\fR without a
+password.
+.SH EXAMPLES
+.PP
+.RS 4
+.EX
+sudo dns\-toggle && dns\-status.sh
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBdns\-tray\fR(1), \fBdns\-status.sh\fR(1), \fBharden\-dns.sh\fR(8), \fBresolved.conf\fR(5)

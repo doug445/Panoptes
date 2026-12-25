@@ -1,0 +1,129 @@
+.\" Panoptes - https://github.com/doug445/Panoptes
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH NETMASTER 8 2026-12-25 "Panoptes" "Panoptes Manual"
+.SH NAME
+netmaster \- find out why there is no internet, and repair it
+.SH SYNOPSIS
+\fBnetmaster\fR [\fIcommand\fR] [\fB\-\-dry\-run\fR] [\fB\-\-yes\fR] [\fB\-\-verbose\fR]
+.br
+\fBnetmaster warp\fR [\fBstatus\fR|\fBon\fR|\fBoff\fR|\fBreset\fR]
+.SH DESCRIPTION
+\fBnetmaster\fR is for a machine that has Wi-Fi but no internet. \fBdiagnose\fR says what
+is wrong. \fBfix\fR repairs it step by step, tests after every step, and stops as soon
+as the internet is back.
+.PP
+It was built after a failure that survived every reboot: NetworkManager had saved
+Cloudflare WARP\(cqs interface as a profile of its own, with hundreds of routes that
+led nowhere. \fBfix\fR removes that, and \fBharden\fR keeps it from coming back.
+.PP
+It asks for root through \fBsudo\fR(8) by itself. It never removes the default route.
+The Wi-Fi driver steps are for Apple Silicon Macs running Asahi Linux
+(\fBbrcmfmac\fR); the rest works elsewhere too.
+.SH COMMANDS
+.TP
+\fBdiagnose\fR
+Test the link, the internet and DNS, look for every known fault, and give a
+verdict. Changes nothing. This is the default.
+.TP
+\fBstatus\fR
+One screen of state. Changes nothing.
+.TP
+\fBfix\fR
+Repair, in this order: routes into a dead interface, a saved tunnel profile,
+leftover profiles from boot, WARP leftovers, a firewall zone that locks you out,
+a half-finished DNS change, a restart of the network, a reload of the Wi-Fi
+driver. It also installs the NetworkManager part of \fBharden\fR, even if nothing is
+wrong.
+.TP
+\fBharden\fR
+Install the protection against that failure: NetworkManager leaves WARP\(cqs
+interface alone, and saved tunnel profiles are removed. If you have the
+asahi-drop-zone project, its \fBinstall.sh\fR is patched, because it caused the failure.
+Safe to run again.
+.IP
+If firewalld\(cqs default zone is \fBdrop\fR, every wired and Wi-Fi connection without a
+zone of its own is put into \fBFedoraWorkstation\fR, or \fBhome\fR where that does not
+exist. \fBfix\fR can do the same. These zones are more open than \fBdrop\fR:
+\fBFedoraWorkstation\fR accepts ssh and every port above 1024.
+.TP
+\fBportal\fR
+Prepare for the sign-in page of a hotel or airport: WARP off, plain DNS, and the
+real MAC address so that the network remembers you. Afterwards, run \fBrestore\fR.
+.TP
+\fBpanic\fR
+Remove every tunnel, turn WARP off, use plain DNS, put Wi-Fi into the same more
+open firewall zone, and restart the network. The last resort.
+.TP
+\fBrestore\fR
+Put back the DNS, the firewall zone and the Wi-Fi profile that \fBportal\fR or \fBpanic\fR
+changed, install the protection, and turn WARP on, even if it was off before. A VPN
+that \fBpanic\fR removed must be started again by hand. A Wi-Fi profile without a MAC
+address setting gets a random one.
+.TP
+\fBwarp status\fR, \fBwarp on\fR, \fBwarp off\fR, \fBwarp reset\fR
+Show, start or stop WARP, or take it down completely and rebuild it. \fBoff\fR leaves
+DNS alone. \fBreset\fR keeps the registration.
+.TP
+\fBwifi\fR
+Show details of the Wi-Fi radio, driver and firmware. Changes nothing.
+.TP
+\fBundo\fR
+Show the last set of changes, and revert it. This covers files and settings, not
+interfaces that were removed or services that were stopped. After \fBportal\fR or
+\fBpanic\fR, use \fBrestore\fR.
+.TP
+\fBbundle\fR
+Pack the logs into one file.
+.SH OPTIONS
+.TP
+\fB\-\-dry\-run\fR
+Show what would change, and change nothing.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Do not ask. Without a terminal, as in a script, it never asks.
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Print every command.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary, with the history of that failure, and exit.
+.SH EXIT STATUS
+2 for an unknown command or option. Otherwise read the output: the status does not
+say whether the internet works. \fBwarp\-killswitch verify\fR does, though it also
+succeeds behind a sign-in page.
+.SH FILES
+.TP
+\fI/usr/local/bin/logs/\fR
+One log for each run. The logs go into a \fBlogs\fR directory beside the program, or
+to \fI/var/log/netmaster\fR if that cannot be written. Passwords and keys are removed
+from them.
+.TP
+\fI/var/lib/asahi\-netmaster/\fR
+The undo journals, and copies of the files that were changed. The copies can hold
+Wi-Fi passwords. Only root can read them, and \fBbundle\fR leaves them out.
+.TP
+\fI/etc/NetworkManager/conf.d/99\-warp\-unmanaged.conf\fR
+The protection that \fBharden\fR installs.
+.SH EXAMPLES
+No internet:
+.PP
+.RS 4
+.EX
+netmaster
+netmaster fix
+.EE
+.RE
+.PP
+At a hotel:
+.PP
+.RS 4
+.EX
+netmaster portal
+netmaster restore
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/Panoptes/issues
+.SH SEE ALSO
+\fBwifi\-recover.sh\fR(8), \fBwarp\-killswitch\fR(8), \fBaudit\-dns.sh\fR(8), \fBnmcli\fR(1), \fBip\fR(8)

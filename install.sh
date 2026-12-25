@@ -7,7 +7,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Installs the Panoptes tools. System tools go to /usr/local/bin (root needed),
-# user tools and tray applets to ~/.local/bin (no root needed).
+# user tools and tray applets to ~/.local/bin (no root needed). Each tool's man
+# page goes along with it, to /usr/local/share/man or ~/.local/share/man.
 #
 # Usage:
 #   sudo ./install.sh              everything
@@ -50,9 +51,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$ROOT/bin"
 ICON_SRC="$ROOT/share/icons"
+MAN_SRC="$ROOT/man"
 NM_SRC="$ROOT/share/nm/mac-randomization.conf"
 SYS_DIR=/usr/local/bin
+SYS_MAN=/usr/local/share/man
 USER_DIR="${HOME}/.local/bin"
+USER_MAN="${HOME}/.local/share/man"
 ICON_DIR="${HOME}/.local/share/icons"
 NM_DIR=/etc/NetworkManager/conf.d
 
@@ -123,6 +127,7 @@ fi
 # When run under sudo, ~ is root's; install user tools for the invoking user.
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
     USER_DIR="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/bin"
+    USER_MAN="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/share/man"
     ICON_DIR="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/share/icons"
 fi
 
@@ -148,6 +153,15 @@ cloned_mac_blocked_wifi() {
     return 1
 }
 
+# Creates a directory and whatever is missing above it, all with the same owner.
+# `install -d -o` sets the owner of the last level only, which would leave
+# ~/.local itself owned by root on an account that does not have one yet.
+ensure_dir() {  # $1 = directory, $2 = owner spec or empty
+    [ -d "$1" ] && return 0
+    ensure_dir "$(dirname "$1")" "${2:-}"
+    install -d -m 0755 ${2:+-o "${2%%:*}" -g "${2##*:}"} "$1"
+}
+
 put() {  # $1 = file, $2 = destination dir, $3 = owner spec or empty
     local f=$1 d=$2 own=${3:-}
     if [ ! -f "$SRC/$f" ]; then echo "  missing from bin/: $f" >&2; return 1; fi
@@ -156,6 +170,18 @@ put() {  # $1 = file, $2 = destination dir, $3 = owner spec or empty
     install -m 0755 "$SRC/$f" "$d/$f"
     [ -n "$own" ] && chown "$own" "$d/$f"
     echo "  $d/$f"
+}
+
+put_man() {  # $1 = tool, $2 = man root, $3 = owner spec or empty
+    local page name d own=${3:-}
+    for page in "$MAN_SRC/$1".[0-9]; do
+        if [ ! -f "$page" ]; then echo "  missing from man/: $1" >&2; return 0; fi
+        name="${page##*/}"; d="$2/man${name##*.}"
+        if [ "$DRY" -eq 1 ]; then echo "  would install $name -> $d/$name"; continue; fi
+        ensure_dir "$d" "$own"
+        install -m 0644 ${own:+-o "${own%%:*}" -g "${own##*:}"} "$page" "$d/$name"
+        echo "  $d/$name"
+    done
 }
 
 if [ "${#sys[@]}" -gt 0 ]; then
@@ -167,8 +193,19 @@ if [ "${#usr[@]}" -gt 0 ]; then
     echo "User tools -> $USER_DIR"
     own=""
     [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && own="$SUDO_USER:$SUDO_USER"
-    [ "$DRY" -eq 0 ] && install -d ${own:+-o "${own%%:*}" -g "${own##*:}"} "$USER_DIR"
+    [ "$DRY" -eq 0 ] && ensure_dir "$USER_DIR" "$own"
     for f in "${usr[@]}"; do put "$f" "$USER_DIR" "$own"; done
+fi
+
+# One page per tool, beside the tool: man finds ~/.local/share/man because
+# ~/.local/bin is on PATH.
+if [ "${#sys[@]}" -gt 0 ]; then
+    echo "Man pages -> $SYS_MAN"
+    for f in "${sys[@]}"; do put_man "$f" "$SYS_MAN"; done
+fi
+if [ "${#usr[@]}" -gt 0 ]; then
+    echo "Man pages -> $USER_MAN"
+    for f in "${usr[@]}"; do put_man "$f" "$USER_MAN" "$own"; done
 fi
 
 # The tray applets load their icons by absolute path from ~/.local/share/icons.
@@ -184,7 +221,7 @@ case "$MODE" in
                 echo "  would install $(basename "$f") -> $ICON_DIR/"
                 continue
             fi
-            install -d ${own:+-o "${own%%:*}" -g "${own##*:}"} "$ICON_DIR"
+            ensure_dir "$ICON_DIR" "$own"
             install -m 0644 ${own:+-o "${own%%:*}" -g "${own##*:}"} "$f" "$ICON_DIR/"
             echo "  $ICON_DIR/$(basename "$f")"
         done ;;
@@ -418,6 +455,7 @@ svc=""
 if [ -n "$svc" ]; then echo "Done. Services enabled: $svc."
 else echo "Done. Nothing was enabled as a service."; fi
 echo "Start here:  checkdns   |   sudo audit-dns.sh   |   netcheck"
+echo "Every tool has a man page, for example:  man checkdns"
 # Under sudo $PATH is root's secure_path, which says nothing about the invoking
 # user's shell; only check when we are actually that user.
 if [ -z "${SUDO_USER:-}" ]; then

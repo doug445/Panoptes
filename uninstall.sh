@@ -6,7 +6,7 @@
 # Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
 # SPDX-License-Identifier: MIT
 #
-# Removes the tools install.sh placed, and the MAC randomization drop-in if it
+# Removes the tools install.sh placed with their man pages, and the MAC randomization drop-in if it
 # is still the one we shipped, the kill-switch service pieces (via
 # `warp-killswitch uninstall`) and the tray sudoers rules. Touches nothing
 # else: no resolver settings are reverted. If you ran harden-dns.sh or
@@ -27,10 +27,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NM_SRC="$ROOT/share/nm/mac-randomization.conf"
 NM_CONF=/etc/NetworkManager/conf.d/mac-randomization.conf
 SYS_DIR=/usr/local/bin
+SYS_MAN=/usr/local/share/man
 USER_DIR="${HOME}/.local/bin"
+USER_MAN="${HOME}/.local/share/man"
 ICON_DIR="${HOME}/.local/share/icons"
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
     USER_DIR="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/bin"
+    USER_MAN="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/share/man"
     ICON_DIR="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.local/share/icons"
 fi
 
@@ -72,6 +75,20 @@ for f in "${USER_TOOLS[@]}"; do
     else rm -f "$USER_DIR/$f"; echo "  removed $USER_DIR/$f"; fi
     removed=$((removed + 1))
 done
+# The man page of each tool above.
+drop_man() {  # $1 = man root, then tool names
+    local dir=$1 t f; shift
+    for t in "$@"; do
+        for f in "$dir"/man[0-9]/"$t".[0-9]; do
+            [ -e "$f" ] || continue
+            if [ "$DRY" -eq 1 ]; then echo "  would remove $f"
+            else rm -f "$f"; echo "  removed $f"; fi
+            removed=$((removed + 1))
+        done
+    done
+}
+drop_man "$SYS_MAN" "${SYS_TOOLS[@]}"
+drop_man "$USER_MAN" "${USER_TOOLS[@]}"
 # The tray icons install.sh copied from share/icons; only the files we ship.
 for src in "$ROOT"/share/icons/*.svg; do
     [ -f "$src" ] || continue
