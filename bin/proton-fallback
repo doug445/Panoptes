@@ -111,13 +111,18 @@ if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[0;31m'; G=$'\e[0;32m'; Y=$'\e[0;33m'; D=$'\
 else B=; R=; G=; Y=; D=; N=; fi
 say()  { printf '%s%s%s\n' "$B" "$*" "$N"; }
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+did()  { [ "$DRY" -eq 1 ] || ok "$@"; }   # for a result: a dry run has none
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
 fail() { printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; }
+# Many steps below run with their output thrown away. In a dry run the "would:"
+# lines go to a copy of stdout, so that they show up all the same.
+[ "$DRY" -eq 1 ] && exec 3>&1
 run() {
-    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*"; return 0; fi
+    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*" >&3; return 0; fi
     "$@"
 }
 notify() {  # notify TITLE BODY [ICON]
+    [ "$DRY" -eq 1 ] && return 0
     command -v notify-send >/dev/null 2>&1 || return 0
     notify-send -a "Proton VPN" -i "${3:-network-vpn}" --hint=string:desktop-entry:warp-tray "$1" "$2" >/dev/null 2>&1 || true
 }
@@ -154,7 +159,7 @@ park_warp() {
     esac
     say "Parking WARP (daemon stopped, DNS kept)"
     notify "Proton VPN" "Parking WARP first (daemon stopped, DNS kept)…" network-offline
-    if run $SUDO_N "$KILLSWITCH" park >/dev/null 2>&1; then ok "WARP parked"; return 0; fi
+    if run $SUDO_N "$KILLSWITCH" park >/dev/null 2>&1; then did "WARP parked"; return 0; fi
     fail "could not park WARP — is passwordless sudo configured for $KILLSWITCH? Refusing to raise a second tunnel over a live WARP."
     notify "Proton VPN" "Could not park WARP (sudo rule for warp-killswitch missing?). Not connecting." network-error
     return 1
@@ -163,7 +168,7 @@ unpark_warp() {
     [ "$(ks_state)" = parked ] || return 0
     say "Rebuilding WARP"
     notify "Proton VPN" "Proton VPN is off — rebuilding WARP…" network-vpn
-    if run $SUDO_N "$KILLSWITCH" unpark >/dev/null 2>&1; then ok "WARP rebuilt"
+    if run $SUDO_N "$KILLSWITCH" unpark >/dev/null 2>&1; then did "WARP rebuilt"
     else fail "warp-killswitch unpark failed — right-click the tray: Rebuild"; return 1; fi
 }
 
@@ -268,6 +273,7 @@ drv_connect() {
         wg)  run $SUDO_N wg-quick up "$TARGET" >/dev/null 2>&1 || { fail "wg-quick up failed (passwordless sudo for wg-quick?)"; return 1; } ;;
         app)
             app_running || { run bash -c "setsid -f $TARGET >/dev/null 2>&1"; }
+            [ "$DRY" -eq 1 ] && return 0
             notify "Proton VPN" "Click Connect in the Proton VPN window. WARP is parked." network-vpn
             echo "  Click Connect in the Proton VPN window (waiting up to $((PROTON_TIMEOUT * 2))s)…" ;;
     esac
@@ -325,7 +331,7 @@ cmd_off() {
         [ -n "$DRIVER" ] || { DRIVER="nm"; TARGET=$NM_ACTIVE; }
         drv_disconnect
         [ "$DRY" -eq 1 ] || wait_for 20 not_connected || { fail "Proton VPN still up — disconnect it in the app, then: proton-fallback off"; return 1; }
-        ok "disconnected"
+        did "disconnected"
         flush_resolver
     fi
     unpark_warp
@@ -360,9 +366,10 @@ cmd_import() {
         # is systemd-resolved's own DNSSEC/DoT servers over whatever tunnel is up,
         # so strip it; --keep-dns keeps Proton's resolver (NetShield filtering).
         run nmcli connection modify "$name" ipv4.dns "" ipv6.dns "" ipv4.ignore-auto-dns yes ipv6.ignore-auto-dns yes >/dev/null
-        ok "DNS left to systemd-resolved (use --keep-dns for Proton's resolver)"
+        did "DNS left to systemd-resolved (use --keep-dns for Proton's resolver)"
     fi
-    ok "imported as '$name' (autoconnect off)"
+    did "imported as '$name' (autoconnect off)"
+    [ "$DRY" -eq 1 ] && return 0
     echo "  Pin it:  echo 'PROTON_NM_CONNECTION=\"$name\"' >> $CONF"
 }
 

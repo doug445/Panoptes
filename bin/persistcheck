@@ -41,7 +41,9 @@
 #   persistcheck --json        raw rows as JSON (no snapshot update)
 #   persistcheck --no-save     do not update the snapshot
 #   persistcheck QUERY...      only these pack queries (e.g. crontab sudoers)
-# Exit: 0 nothing changed, 1 something changed, 2 osquery or the pack is missing.
+#   persistcheck --help        this text
+# Exit: 0 nothing changed, 1 something changed, 2 osquery or the pack is missing,
+#       or an unknown option or query.
 import json
 import os
 import shutil
@@ -124,7 +126,21 @@ def fmt(query, row):
     return '  '.join(parts)
 
 
+USAGE = """usage: persistcheck [--diff] [--no-save] [QUERY ...]
+       persistcheck --baseline [QUERY ...]
+       persistcheck --json [QUERY ...]
+Lists what runs at boot or login, and what changed since the last run."""
+
+
 def main(argv):
+    if '-h' in argv or '--help' in argv:
+        print(USAGE)
+        return 0
+    # Checked before anything runs: a typo must not replace the snapshot.
+    bad = [a for a in argv if a.startswith('-') and a not in ('--json', '--diff', '--baseline', '--no-save')]
+    if bad:
+        print(f'persistcheck: unknown option: {" ".join(bad)}\n{USAGE}', file=sys.stderr)
+        return 2
     want_json = '--json' in argv
     diff_only = '--diff' in argv
     baseline = '--baseline' in argv
@@ -170,7 +186,8 @@ def main(argv):
         return 0
 
     changed = 0
-    new_snapshot = {}
+    # Queries that were not asked for, or failed, keep what was last saved.
+    new_snapshot = dict(old)
     print(f"{B}persistcheck{N} — {os.uname().nodename}  "
           f"{'as root' if privileged else D + 'unprivileged: cron, SSH keys and sudoers are incomplete; run with sudo' + N}")
     if not old:
@@ -178,8 +195,10 @@ def main(argv):
     for q in order:
         rows = results[q]
         keys = {stable_key(q, r): r for r in rows}
-        new_snapshot[q] = sorted(keys)
-        prev = set(old.get(q, [])) if old else set(keys)
+        # Nothing to compare with if it was never saved or did not run now.
+        prev = set(old[q]) if q in old and q not in errors else set(keys)
+        if q not in errors:
+            new_snapshot[q] = sorted(keys)
         added = [keys[k] for k in keys if k not in prev]
         gone = [json.loads(k) for k in prev if k not in keys]
         changed += len(added) + len(gone)

@@ -69,6 +69,7 @@ if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[0;31m'; G=$'\e[0;32m'; Y=$'\e[0;33m'; D=$'\
 else B=; R=; G=; Y=; D=; N=; fi
 say()  { printf '%s==>%s %s\n' "$B" "$N" "$*"; }
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+did()  { [ "$DRY" -eq 1 ] || ok "$@"; }   # for a result: a dry run has none
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
 die()  { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
@@ -95,8 +96,11 @@ case "${SET_MODE:-$WARP_MODE}" in
 esac
 
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
+# Many steps below run with their output thrown away. In a dry run the "would:"
+# lines go to a copy of stdout, so that they show up all the same.
+[ "$DRY" -eq 1 ] && exec 3>&1
 run() {  # honour --dry-run for anything that changes the system
-    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*"; return 0; fi
+    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*" >&3; return 0; fi
     "$@"
 }
 
@@ -167,6 +171,15 @@ if [ "$MODE" = uninstall ]; then
         read -r r </dev/tty || r=n
         case "$r" in [yY]*) ;; *) echo "Nothing removed."; exit 1 ;; esac
     fi
+    # The kill-switch service first: without WARP it only leaves a watchdog, a
+    # sleep hook and NetworkManager's connectivity check switched off behind.
+    if [ -x /usr/local/bin/warp-killswitch ]; then
+        if [ -f /etc/systemd/resolved.conf.warpkill-bak ]; then
+            warn "WARP is torn down and your DNS settings are still put away. Bring them back with: sudo warp-killswitch up"
+            [ "$DRY" -eq 1 ] || die "nothing removed"
+        fi
+        run $SUDO /usr/local/bin/warp-killswitch uninstall
+    fi
     warp_connected && run timeout 60 warp-cli --accept-tos disconnect >/dev/null 2>&1
     run $SUDO systemctl disable --now warp-svc >/dev/null 2>&1
     case "$FAMILY" in
@@ -177,7 +190,7 @@ if [ "$MODE" = uninstall ]; then
     esac
     # The tunnel is gone; drop any DNS the resolver cached through it.
     run resolvectl flush-caches 2>/dev/null
-    ok "removed"
+    did "removed"
     exit 0
 fi
 
@@ -265,13 +278,19 @@ REPO
             die "Cloudflare publishes no package for $FAMILY (Fedora/RHEL and Debian/Ubuntu only)." ;;
     esac
     run $SUDO systemctl enable --now warp-svc
-    ok "warp-svc running"
+    did "warp-svc running"
 }
 
 register_and_connect() {
-    warp_installed || die "WARP is not installed — run this without --register first"
+    if ! warp_installed; then
+        # In a dry run of the whole setup the client is what the step before
+        # would have installed.
+        [ "$DRY" -eq 1 ] && [ "$MODE" = full ] \
+            || die "WARP is not installed — run this without --register first"
+    fi
     # warp-svc needs a moment to open its IPC socket after enable --now.
     for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ "$DRY" -eq 1 ] && break
         timeout 5 warp-cli --accept-tos status >/dev/null 2>&1 && break
         sleep 1
     done
@@ -286,7 +305,7 @@ register_and_connect() {
             case "$r" in [yY]*) ;; *) echo "Not registered."; exit 1 ;; esac
         fi
         run timeout 60 warp-cli --accept-tos registration new || die "registration failed"
-        ok "registered"
+        did "registered"
     fi
 
     say "Setting mode to $WARP_MODE"
@@ -311,6 +330,16 @@ install_killswitch_service() {
     # shellcheck disable=SC2086
     $SUDO /usr/local/bin/warp-killswitch install ${SUDO_USER:+--user "$SUDO_USER"} | sed 's/^/  /'
 }
+
+if [ "$DRY" -eq 1 ]; then
+    case "$MODE" in
+        install)  install_client; echo; install_killswitch_service ;;
+        register) register_and_connect ;;
+        full)     install_client; echo; register_and_connect; echo; install_killswitch_service ;;
+    esac
+    echo; echo "--dry-run: nothing was changed."
+    exit 0
+fi
 
 case "$MODE" in
     install)  install_client; echo; install_killswitch_service; echo; report ;;

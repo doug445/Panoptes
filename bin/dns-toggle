@@ -27,6 +27,13 @@
 set -e
 CONF_FILE="/etc/systemd/resolved.conf"
 
+# The switch rewrites an active DNS= line. Without one (the distribution's own
+# file has it commented out) it would change nothing and look like a success.
+if ! grep -q '^DNS=' "$CONF_FILE" 2>/dev/null; then
+    echo "dns-toggle: no active DNS= line in $CONF_FILE. Run this first: sudo harden-dns.sh" >&2
+    exit 1
+fi
+
 was_immutable=0
 if lsattr "$CONF_FILE" 2>/dev/null | awk '{print $1}' | grep -q 'i'; then
     was_immutable=1

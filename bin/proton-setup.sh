@@ -132,8 +132,11 @@ die()  { printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
 CHANGED=0
+# Many steps below run with their output thrown away. In a dry run the "would:"
+# lines go to a copy of stdout, so that they show up all the same.
+[ "$DRY" -eq 1 ] && exec 3>&1
 run() {  # honour --dry-run for anything that changes the system
-    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*"; return 0; fi
+    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*" >&3; return 0; fi
     CHANGED=1
     "$@"
 }
@@ -307,7 +310,8 @@ cli_version() {
 app_version() {
     case "$FAMILY" in
         debian) dpkg-query -W -f='${Version}' proton-vpn-gtk-app 2>/dev/null ;;
-        fedora) rpm -q --qf '%{VERSION}' proton-vpn-gtk-app 2>/dev/null ;;
+        # rpm says "package ... is not installed" on stdout
+        fedora) rpm -q proton-vpn-gtk-app >/dev/null 2>&1 && rpm -q --qf '%{VERSION}' proton-vpn-gtk-app ;;
         arch)   pacman -Q "$ARCH_APP" 2>/dev/null | awk '{print $2}' ;;
     esac
     flatpak_installed && flatpak info "$FLATPAK_ID" 2>/dev/null | awk -F': *' '/^ *Version/{print "flatpak " $2; exit}'

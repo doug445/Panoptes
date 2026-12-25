@@ -866,11 +866,20 @@ uninstall_cmd() {
 
 with_lock() { exec 9>"$LOCK"; flock -w 60 9 || { log "another warp-killswitch operation is running"; exit 5; }; }
 
+# A mistyped --keep-dns must not end in a teardown to plain DNS: reject unknown
+# options before anything is touched.
+only_opts() {  # $1 = command, $2 = allowed options, then what was given
+    local cmd=$1 allowed=" $2 " a; shift 2
+    for a in "$@"; do
+        case "$allowed" in *" $a "*) ;; *) echo "$cmd: unknown option: $a (known:${allowed% })" >&2; exit 2 ;; esac
+    done
+}
+
 case "${1:-}" in
     # A deliberate teardown is not a park: drop the marker so the tray shows 💀.
-    down)       shift; with_lock; rm -f "$PARKED_MARK"; warp_down "$@" ;;
+    down)       shift; only_opts down "--keep-dns --fast" "$@"; with_lock; rm -f "$PARKED_MARK"; warp_down "$@" ;;
     up)         with_lock; warp_up ;;
-    park)       shift; with_lock
+    park)       shift; only_opts park "--keep-dns --fast" "$@"; with_lock
                 if is_parked; then log "already parked"; exit 0; fi
                 mark "$PARKED_MARK"; warp_down --keep-dns "$@" ;;
     unpark)     with_lock

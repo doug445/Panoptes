@@ -186,6 +186,8 @@ SCRIPT_DIR=$(cd -- "$(/usr/bin/dirname -- "$SELF")" >/dev/null 2>&1 && /usr/bin/
 STAMP=$(/usr/bin/date +%Y%m%d-%H%M%S)
 
 LOGDIR="$SCRIPT_DIR/logs"
+# Installed system-wide: root can write there, but logs do not belong in bin.
+case "$SCRIPT_DIR" in /usr/*|/bin|/sbin|/opt/*) LOGDIR=/var/log/netmaster ;; esac
 if ! $MKDIR -p "$LOGDIR" 2>/dev/null || ! : >"$LOGDIR/.wtest" 2>/dev/null; then
     # read-only medium (or a stale USB mount) — never lose the log, fall back
     LOGDIR=/var/log/netmaster; $MKDIR -p "$LOGDIR"

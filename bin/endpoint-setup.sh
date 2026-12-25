@@ -119,14 +119,18 @@ if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[0;31m'; G=$'\e[0;32m'; Y=$'\e[0;33m'; D=$'\
 else B=; R=; G=; Y=; D=; N=; fi
 say()  { printf '%s%s%s\n' "$B" "$*" "$N"; }
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+did()  { [ "$DRY" -eq 1 ] || ok "$@"; }   # for a result: a dry run has none
 same() { printf '  %s=%s %s %s(unchanged)%s\n' "$D" "$N" "$*" "$D" "$N"; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
 die()  { printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
 CHANGED=0
+# Many steps below run with their output thrown away. In a dry run the "would:"
+# lines go to a copy of stdout, so that they show up all the same.
+[ "$DRY" -eq 1 ] && exec 3>&1
 run() {
-    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*"; return 0; fi
+    if [ "$DRY" -eq 1 ]; then printf '  %swould:%s %s\n' "$Y" "$N" "$*" >&3; return 0; fi
     CHANGED=1
     "$@"
 }
@@ -318,7 +322,7 @@ install_opensnitch() {
     run $SUDO install -d -m 0755 "$OSN_RULES" >/dev/null 2>&1
     seed_opensnitch_rules
     if [ "$(unit_state opensnitch)" = "active/enabled" ]; then same "opensnitch.service enabled and running"
-    elif run $SUDO systemctl enable --now opensnitch >/dev/null 2>&1; then ok "opensnitch.service enabled and started"
+    elif run $SUDO systemctl enable --now opensnitch >/dev/null 2>&1; then did "opensnitch.service enabled and started"
     else warn "could not enable opensnitch.service"; fi
     # The prompt UI must run in the session or the daemon falls back to its
     # default action. Ubuntu's package ships no autostart entry; upstream's does.
@@ -514,7 +518,7 @@ install_osquery() {
     write_osquery_pack
     write_osquery_conf
     if [ "$(unit_state osqueryd)" = "active/enabled" ]; then same "osqueryd.service enabled and running"
-    elif run $SUDO systemctl enable --now osqueryd >/dev/null 2>&1; then ok "osqueryd.service enabled and started"
+    elif run $SUDO systemctl enable --now osqueryd >/dev/null 2>&1; then did "osqueryd.service enabled and started"
     else warn "could not enable osqueryd.service"; fi
     # persistwatch: the BlockBlock half — notify on new rows from the pack.
     if [ -x "$PW_BIN" ]; then
@@ -537,7 +541,7 @@ WantedBy=multi-user.target
 UNIT
         [ "$DRY" -eq 0 ] && $SUDO systemctl daemon-reload >/dev/null 2>&1
         if [ "$(unit_state persistwatch)" = "active/enabled" ]; then same "persistwatch.service enabled and running"
-        elif run $SUDO systemctl enable --now persistwatch >/dev/null 2>&1; then ok "persistwatch.service enabled and started"
+        elif run $SUDO systemctl enable --now persistwatch >/dev/null 2>&1; then did "persistwatch.service enabled and started"
         else warn "could not enable persistwatch.service"; fi
     else
         warn "$PW_BIN is not installed (run Panoptes install.sh); persistwatch.service not written"

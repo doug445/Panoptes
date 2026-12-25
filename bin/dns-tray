@@ -57,13 +57,18 @@ def notify(body, icon):
 
 def do_toggle():
     # Non-interactive sudo: the tray has no terminal to ask for a password on.
+    """Runs dns-toggle. Returns None when it worked, else what to tell the user."""
     # A missing NOPASSWD rule must surface as a notification, not silence.
     try:
-        return subprocess.run(['sudo', '-n', '/usr/local/bin/dns-toggle'],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              timeout=30, check=False).returncode == 0
+        r = subprocess.run(['sudo', '-n', '/usr/local/bin/dns-toggle'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           text=True, errors='replace', timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
-        return False
+        return SUDO_HINT
+    if r.returncode == 0:
+        return None
+    own = [line for line in r.stderr.splitlines() if line.startswith('dns-toggle: ')]
+    return own[-1] if own else SUDO_HINT
 
 
 SUDO_HINT = ('dns-toggle failed — is passwordless sudo configured? '
@@ -73,8 +78,9 @@ SUDO_HINT = ('dns-toggle failed — is passwordless sudo configured? '
 def flip_resolver():
     """Toggle, then say what happened. Returns True when the toggle ran."""
     on = check_status()
-    if not do_toggle():
-        notify(SUDO_HINT, 'dialog-error')
+    problem = do_toggle()
+    if problem:
+        notify(problem, 'dialog-error')
         return False
     if on:
         notify('Cloudflare 1.1.1.2 — malware filtering, no ad blocking', 'security-medium')
