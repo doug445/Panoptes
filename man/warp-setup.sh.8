@@ -53,16 +53,15 @@ Report what is installed, registered and connected, and change nothing.
 .TP
 \fB\-\-uninstall\fR
 Remove the client and the repository. The record at Cloudflare stays; to delete
-it too, run \fBwarp\-cli registration delete\fR first. The kill-switch service stays as
-well; \fBsudo warp\-killswitch uninstall\fR removes it.
+it too, run \fBwarp\-cli registration delete\fR first. This also removes the kill-switch
+service. If \fBwarp\-killswitch down\fR has put your DNS settings away, it stops and asks
+you to bring them back first.
 .TP
 \fB\-y\fR, \fB\-\-yes\fR
 Do not ask before registering or removing.
 .TP
 \fB\-\-dry\-run\fR
-Print the steps and change nothing. Without the client, a dry run of the whole
-setup stops with an error after the installation steps, because it cannot look
-further.
+Print the steps and change nothing.
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Show a summary and exit.

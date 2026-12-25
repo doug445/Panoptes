@@ -7,7 +7,7 @@ persistcheck \- list what runs at boot or login, and what changed
 .SH SYNOPSIS
 \fBpersistcheck\fR [\fB\-\-diff\fR] [\fB\-\-no\-save\fR] [\fIquery\fR ...]
 .br
-\fBpersistcheck \-\-baseline\fR
+\fBpersistcheck \-\-baseline\fR [\fIquery\fR ...]
 .br
 \fBpersistcheck \-\-json\fR [\fIquery\fR ...]
 .SH DESCRIPTION
@@ -63,6 +63,9 @@ Print the rows as JSON. Does not save, and always exits with 0.
 .TP
 \fB\-\-no\-save\fR
 Do not update the point of comparison.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a summary and exit.
 .SH EXIT STATUS
 .TP
 0
@@ -72,7 +75,7 @@ Nothing changed, or there was nothing to compare with.
 Something changed.
 .TP
 2
-osquery or its list of queries is missing, or a query is unknown.
+osquery or its list of queries is missing, or an option or query is unknown.
 .SH FILES
 .TP
 \fI\(ti/.local/state/panoptes/persistcheck.json\fR
@@ -93,15 +96,12 @@ Only accounts and SSH keys:
 .PP
 .RS 4
 .EX
-persistcheck \-\-no\-save users authorized_keys
+persistcheck users authorized_keys
 .EE
 .RE
 .SH NOTES
-When you name queries, only those are saved, and the saved state of the others is
-lost. Add \fB\-\-no\-save\fR to keep it.
-.PP
-There is no \fB\-\-help\fR. An option that it does not know is ignored, and the run is
-saved as usual.
+When you name queries, only the saved state of those is updated. A query that fails
+keeps its saved state too.
 .SH REPORTING BUGS
 https://github.com/doug445/Panoptes/issues
 .SH SEE ALSO

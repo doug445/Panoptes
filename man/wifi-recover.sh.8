@@ -41,13 +41,13 @@ Also pack the logs and the relevant settings into one file.
 Show a summary and exit. An unknown option does the same.
 .SH FILES
 .TP
-\fI/tmp/wifi\-recover\-logs/\fR
+\fI/var/log/wifi\-recover/\fR
 The log, the summary and the bundle. When it is run from another place that can be
 written, such as a USB stick, they go into a \fBlogs\fR directory beside it instead.
 .IP
-Wi-Fi passwords and WEP keys are removed, but not every secret: WireGuard keys and
-the passwords of certificates stay in, and other users of this machine can read the
-files. Look through them before you share them.
+The passwords and keys of all saved connections are removed, and only the user who
+ran \fBsudo\fR can read the files. They still name your networks and addresses: look
+through them before you share them.
 .TP
 \fI/etc/NetworkManager/conf.d/mac\-randomization.conf.disabled\-by\-recovery\fR
 The randomization setting that \fB\-\-repair\fR moved aside. To turn it on again, rename

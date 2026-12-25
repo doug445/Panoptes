@@ -359,7 +359,7 @@ getting software that can speak ECH, and switching it on.
 | Tool | What it does |
 |------|--------------|
 | **`netmaster`** | The master repair tool, absorbing five earlier one-off scripts. Built from a specific outage: Wi-Fi associated, LAN worked, internet was gone, and it survived reboots — the cause was a stale VPN `tun` device NetworkManager had adopted and persisted with hundreds of static routes. `diagnose` names what it finds; `fix` climbs a ladder of rungs that stops the moment the internet is back; `portal` and `restore` take the stack down for a captive portal and put it back, profile settings and firewall zone included; `panic` and `undo` keep a journal that replays in reverse. Leaves physical NICs and bridges alone, works with profile names that contain spaces, and shows you its prompts before it waits on them. Delegates to the other tools where they exist but does not require them. |
-| **`wifi-recover.sh`** | Wi-Fi diagnosis and repair. Defaults to **diagnose-only, no system changes**. `--repair` performs safe reversible fixes; `--reload-modules` reloads exactly the drivers it unloaded (risky on patched `wl`); `--bundle` tars the logs for carrying off the box. Logs go next to the script when it runs from a USB stick, otherwise to `/tmp`, never into `/usr/local/bin`. |
+| **`wifi-recover.sh`** | Wi-Fi diagnosis and repair. Defaults to **diagnose-only, no system changes**. `--repair` performs safe reversible fixes; `--reload-modules` reloads exactly the drivers it unloaded (risky on patched `wl`); `--bundle` tars the logs for carrying off the box. Logs go next to the script when it runs from a USB stick, otherwise to `/var/log/wifi-recover`, never into `/usr/local/bin`; the passwords and keys of all saved connections are left out. |
 
 ---
 
@@ -573,7 +573,7 @@ touching your system.
 | `/etc/apt/keyrings/osquery.asc` + `/etc/apt/sources.list.d/osquery.list`, or `/etc/pki/rpm-gpg/RPM-GPG-KEY-osquery` + `/etc/yum.repos.d/osquery-s3-rpm.repo` | `endpoint-setup.sh` |
 | `/etc/osquery/packs/panoptes-persistence.conf`, and `/etc/osquery/osquery.conf` only if none existed (a copy at `/etc/osquery/.osquery.conf.panoptes` tells the suite's file from yours) | `endpoint-setup.sh` |
 | `/etc/systemd/system/persistwatch.service` | `endpoint-setup.sh` |
-| State / logs: `/var/lib/warp-killswitch/{killed,parked}`, `/var/log/warp-killswitch.log`, `/var/log/osquery/osqueryd.results.log`, `/var/lib/persistwatch/position`, `/var/log/persistwatch.log`, `~/.local/state/panoptes/persistcheck.json`, `~/.local/share/netwatch/`, `~/.local/share/probesource/` | |
+| State / logs: `/var/lib/warp-killswitch/{killed,parked}`, `/var/log/warp-killswitch.log`, `/var/log/osquery/osqueryd.results.log`, `/var/lib/persistwatch/position`, `/var/log/persistwatch.log`, `/var/log/{netmaster,wifi-recover}/`, `~/.local/state/panoptes/persistcheck.json`, `~/.local/share/netwatch/`, `~/.local/share/probesource/` | |
 
 ---
 
@@ -842,6 +842,7 @@ shellcheck -S warning bin/*.sh bin/checkdns bin/dns-toggle bin/netcheck bin/netm
 ruff check --isolated bin/dns-tray bin/warp-tray
 bash tests/harden-dns-test.sh      # harden-dns.sh against a fixture tree; no root
 bash tests/proton-key-test.sh      # proton-setup.sh's run-time key check, offline
+bash tests/tools-test.sh           # bugs that must not come back; stubbed, no root
 bash tests/man-test.sh             # a page for every tool, naming every option
 ```
 

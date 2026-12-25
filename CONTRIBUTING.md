@@ -153,6 +153,7 @@ selects nothing at all there and reports success.
 ```bash
 bash tests/harden-dns-test.sh
 bash tests/proton-key-test.sh     # needs gpg, rpmbuild, rpmsign (Fedora: rpm-build, rpm-sign)
+bash tests/tools-test.sh          # one test for each bug that must not come back
 bash tests/man-test.sh            # needs groff and man-db
 ```
 
@@ -161,9 +162,10 @@ bash tests/man-test.sh            # needs groff and man-db
 nothing on your machine is read or changed, and it needs no root.
 `proton-key-test.sh` makes its own keys and a signed release package and runs
 `proton-setup.sh`'s run-time key check against them offline; it skips when the
-rpm tools are missing. `man-test.sh` checks that every tool has a man page that
+rpm tools are missing. `tools-test.sh` runs copies of the tools with their paths in
+a temporary directory and everything they call stubbed. `man-test.sh` checks that every tool has a man page that
 renders without a warning and names every long option the tool accepts, and
-installs the user pages into a temporary directory. CI runs all three, and
+installs the user pages into a temporary directory. CI runs all four, and
 also installs and uninstalls every page on its own machine.
 
 ### Dry-run the writing tools

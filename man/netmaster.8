@@ -94,10 +94,10 @@ say whether the internet works. \fBwarp\-killswitch verify\fR does, though it al
 succeeds behind a sign-in page.
 .SH FILES
 .TP
-\fI/usr/local/bin/logs/\fR
-One log for each run. The logs go into a \fBlogs\fR directory beside the program, or
-to \fI/var/log/netmaster\fR if that cannot be written. Passwords and keys are removed
-from them.
+\fI/var/log/netmaster/\fR
+One log for each run. If the program is run from another place that can be written,
+such as a USB stick, they go into a \fBlogs\fR directory beside it instead. Passwords
+and keys are removed from them.
 .TP
 \fI/var/lib/asahi\-netmaster/\fR
 The undo journals, and copies of the files that were changed. The copies can hold

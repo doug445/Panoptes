@@ -21,12 +21,14 @@ It takes no options. It rewrites the \fBDNS=\fR and \fBFallbackDNS=\fR lines of
 learned about the servers. If the file was locked with \fBchattr +i\fR, it is
 unlocked for the change and locked again, also when a step fails.
 .PP
-Run \fBharden\-dns.sh\fR(8) first. \fBdns\-toggle\fR does not turn encryption on, and in a
-\fBresolved.conf\fR without active \fBDNS=\fR and \fBFallbackDNS=\fR lines, such as the
-distribution\(cqs own, it changes nothing and reports no error.
+Run \fBharden\-dns.sh\fR(8) first. \fBdns\-toggle\fR does not turn encryption on, and it
+refuses a \fBresolved.conf\fR without an active \fBDNS=\fR line, such as the distribution\(cqs
+own.
 .PP
 The two lists are fixed. For other servers, set \fBPRIMARY_DNS\fR for
 \fBharden\-dns.sh\fR(8), and do not run \fBdns\-toggle\fR afterwards: it replaces them.
+.SH EXIT STATUS
+0 if it switched, otherwise 1.
 .SH FILES
 .TP
 \fI/etc/systemd/resolved.conf\fR
