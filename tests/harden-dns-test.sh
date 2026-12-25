@@ -285,14 +285,17 @@ rc_is 1 "install failure is fatal"; has "cannot write" "says what failed"
 echo "== check: return to the first server"
 fresh; run --no-live >/dev/null 2>&1
 printf 'Global: 94.140.14.14#dns.adguard-dns.com 94.140.15.15#dns.adguard-dns.com\n        9.9.9.9#dns.quad9.net\nLink 2 (wlp3s0):\n' > "$ST/dns"
-STATUS_HEAD='Global\n           Protocols: -LLMNR -mDNS +DNSOverTLS DNSSEC=yes/supported\n'
-STATUS_LINK='Link 2 (wlp3s0)\n    Current Scopes: none\n  Current DNS Server: 192.168.1.1\n'
-printf "$STATUS_HEAD"'  Current DNS Server: 94.140.14.14#dns.adguard-dns.com\n'"$STATUS_LINK" > "$ST/status"
+status_at() {  # status_at [SERVER] — resolvectl status, SERVER the global current server; the link has its own
+  printf 'Global\n           Protocols: -LLMNR -mDNS +DNSOverTLS DNSSEC=yes/supported\n'
+  if [ -n "${1:-}" ]; then printf '  Current DNS Server: %s\n' "$1"; fi
+  printf 'Link 2 (wlp3s0)\n    Current Scopes: none\n  Current DNS Server: 192.168.1.1\n'
+}
+status_at 94.140.14.14#dns.adguard-dns.com > "$ST/status"
 run --check --no-live; rc_is 0 "on the first server"; has "answering from the first server, 94.140.14.14#dns.adguard-dns.com" "named"
 has "panoptes-dns-primary.timer moves resolved back" "timer reported"
-printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9#dns.quad9.net\n'"$STATUS_LINK" > "$ST/status"
+status_at 9.9.9.9#dns.quad9.net > "$ST/status"
 run --check --no-live; rc_is 0 "on a later server is a warning"; has "answering from 9.9.9.9#dns.quad9.net, not the first server 94.140.14.14#dns.adguard-dns.com" "named"
-printf "$STATUS_HEAD$STATUS_LINK" > "$ST/status"
+status_at > "$ST/status"
 run --check --no-live; lacks "answering from" "no global current server yet: nothing said (a link's server is not the global one)"
 rm -f "$ST/enabled.panoptes-dns-primary.timer"; run --check --no-live; rc_is 1 "timer disabled"; has "panoptes-dns-primary.timer is not enabled and running" "named"
 touch "$ST/enabled.panoptes-dns-primary.timer"
@@ -306,10 +309,10 @@ logged "systemctl daemon-reload" "a missing timer is reinstalled, then systemd r
 echo "== the return-to-first-server helper"
 : > "$ST/log"
 printf 'Global: yes\n' > "$ST/dot"
-printf "$STATUS_HEAD"'  Current DNS Server: 94.140.14.14#dns.adguard-dns.com\n'"$STATUS_LINK" > "$ST/status"
+status_at 94.140.14.14#dns.adguard-dns.com > "$ST/status"
 OUT=$(sh "$H" 2>&1)
 [ -z "$OUT" ] && [ ! -s "$ST/log" ] && ok "on the first server: nothing probed, nothing said" || bad "acted on the first server: $OUT $(cat "$ST/log")"
-printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9#dns.quad9.net\n'"$STATUS_LINK" > "$ST/status"
+status_at 9.9.9.9#dns.quad9.net > "$ST/status"
 : > "$ST/log"; rm -f "$ST/openssl-ok"; OUT=$(sh "$H" 2>&1)
 logged "openssl s_client -connect 94.140.14.14:853 -servername dns.adguard-dns.com -verify_hostname dns.adguard-dns.com -verify_return_error" "first server probed over TLS, certificate checked against its name"
 not_logged "reload-or-restart" "first server silent: resolved left where it is"
@@ -317,9 +320,9 @@ not_logged "reload-or-restart" "first server silent: resolved left where it is"
 : > "$ST/log"; touch "$ST/openssl-ok"; OUT=$(sh "$H" 2>&1)
 logged "systemctl reload-or-restart systemd-resolved" "first server answers: resolved reloaded"
 case "$OUT" in *"on 9.9.9.9#dns.quad9.net, but 94.140.14.14#dns.adguard-dns.com answers again"*) ok "says why" ;; *) bad "message: $OUT" ;; esac
-printf "$STATUS_HEAD$STATUS_LINK" > "$ST/status"
+status_at > "$ST/status"
 : > "$ST/log"; sh "$H" >/dev/null 2>&1; [ -s "$ST/log" ] && bad "acted with no global current server" || ok "no global current server: nothing done"
-printf "$STATUS_HEAD"'  Current DNS Server: 9.9.9.9\n' > "$ST/status"
+status_at 9.9.9.9 > "$ST/status"
 for case in '2a10:50c0::ad1:ff#dns.adguard-dns.com|[2a10:50c0::ad1:ff]:853 -servername dns.adguard-dns.com' \
             '[2a10:50c0::ad1:ff]:8853#dns.example|[2a10:50c0::ad1:ff]:8853 -servername dns.example' \
             '192.0.2.1:5353#dns.example|192.0.2.1:5353 -servername dns.example' \
