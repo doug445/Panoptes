@@ -5,6 +5,33 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.8.0] — 2026-12-25
+
+Every tool has a man page, and the installer puts it in place.
+
+### Added
+
+- **Man pages for all 24 tools**, in `man/`: what the tool does, every option
+  and environment variable, exit statuses, the files it reads and writes, and
+  examples. Section 8 for the tools that administer the system, section 1 for
+  the ones you run as yourself. The name is the command's own, `.sh` included:
+  `man harden-dns.sh`, `man checkdns`.
+- **`install.sh` installs each page with its tool**: system tools' pages in
+  `/usr/local/share/man`, user tools' pages in `~/.local/share/man`. It follows
+  `--dns-only`, `--ech-only`, `--user` and `--dry-run`. `uninstall.sh` removes
+  them again.
+- **`tests/man-test.sh`**, and a CI job that also installs and uninstalls the
+  pages: a tool without a page, or an option its page does not name, now fails
+  the build.
+
+### Fixed
+
+- **On an account that had no `~/.local` yet, `sudo ./install.sh` left
+  `~/.local` and `~/.local/share` owned by root.** Every directory it creates in
+  your home is now yours.
+- `ech-build.sh --help` still said that no released OpenSSL has ECH and that it
+  builds a development branch. It has built OpenSSL's 4.0.4 release since 3.6.1.
+
 ## [3.7.0] — 2026-12-25
 
 AdGuard stays the DNS server: after a resume, a roam or a VPN reconnect,
