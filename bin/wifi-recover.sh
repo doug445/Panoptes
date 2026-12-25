@@ -33,10 +33,11 @@
 #   sudo bash wifi-recover.sh --bundle       # tar logs into a single file you can carry away
 #   sudo bash wifi-recover.sh --help
 #
-# Logs land on the USB drive this script is run from if writable, else /tmp/wifi-recover-logs/
-# (always /tmp when the script is installed under /usr, /opt, /bin or /sbin).
+# Logs land on the USB drive this script is run from if writable, else /var/log/wifi-recover/
+# (always there when the script is installed under /usr, /opt, /bin or /sbin).
 # The bundle tarball is only written with --bundle.
-# Saved connection PSKs are scrubbed from logs.
+# Passwords and keys of saved connections are scrubbed from logs, and only the
+# user who ran this can read them.
 
 set -u
 shopt -s nullglob
@@ -71,13 +72,13 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 case "$SCRIPT_DIR" in
   # Installed system-wide (root can write there, but logs do not belong in bin).
   /usr/*|/bin|/sbin|/opt/*)
-    LOG_DIR="/tmp/wifi-recover-logs" ;;
+    LOG_DIR="/var/log/wifi-recover" ;;
   *)
     if [[ -w "$SCRIPT_DIR" ]] && touch "$SCRIPT_DIR/.wr.write-test" 2>/dev/null; then
       rm -f "$SCRIPT_DIR/.wr.write-test"
       LOG_DIR="$SCRIPT_DIR/logs"
     else
-      LOG_DIR="/tmp/wifi-recover-logs"
+      LOG_DIR="/var/log/wifi-recover"
     fi ;;
 esac
 mkdir -p "$LOG_DIR"
@@ -86,6 +87,16 @@ chmod 0755 "$LOG_DIR" 2>/dev/null || true
 STAMP=$(date +%Y%m%d-%H%M%S)
 LOG="$LOG_DIR/wifi-recover-$STAMP.log"
 SUMMARY="$LOG_DIR/wifi-recover-$STAMP.summary.txt"
+
+# Everything written from here on is readable by its owner only, and belongs to
+# whoever called sudo. (A USB stick's filesystem has no owners: no harm there.)
+umask 077
+# shellcheck disable=SC2329  # the EXIT trap below calls it
+own_back() {
+  [[ -n "${SUDO_UID:-}" ]] || return 0
+  chown "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$LOG_DIR"/wifi-recover-*"$STAMP"* 2>/dev/null || true
+}
+trap own_back EXIT
 
 # Tee everything (stdout+stderr) to LOG. Keep terminal output too.
 exec > >(tee -a "$LOG") 2>&1
@@ -115,6 +126,22 @@ runs() {
   return $rc
 }
 have() { command -v "$1" >/dev/null 2>&1; }
+# Prints a NetworkManager keyfile without its secrets. By key name, so that it
+# covers every kind of connection, not only Wi-Fi: psk, wep-key0, password,
+# leap-password, private-key, private-key-password, preshared-key, pin ...
+# Plugins name their own keys in [vpn-secrets], so nothing in there is shown.
+redact() {
+  awk '
+    /^[[:space:]]*\[/ { vpn = ($0 ~ /^[[:space:]]*\[vpn-secrets\]/) }
+    match($0, /^[^=#;[]+=/) {
+      key = tolower(substr($0, 1, RLENGTH - 1)); gsub(/[[:space:]]/, "", key)
+      if (vpn || (key !~ /-(flags|type)$/ && \
+          key ~ /psk|pass|secret|wep-key|private-key|preshared-key|mka-cak|cookie|token|^pin$/)) {
+        print substr($0, 1, RLENGTH) "<REDACTED>"; next
+      }
+    }
+    { print }' "$1"
+}
 
 # -------- header ---------------------------------------------------------
 banner "wifi-recover  $STAMP   mode=$( ((DO_REPAIR)) && echo REPAIR || echo DIAGNOSE )$( ((DO_MODULES)) && echo +modules )$( ((DO_BUNDLE)) && echo +bundle )"
@@ -225,12 +252,12 @@ for f in /etc/NetworkManager/conf.d/*.conf /etc/NetworkManager/NetworkManager.co
   run cat "$f"
 done
 
-section "NM system-connections (PSKs scrubbed)"
+section "NM system-connections (passwords and keys scrubbed)"
 run ls -la /etc/NetworkManager/system-connections/
-for f in /etc/NetworkManager/system-connections/*.nmconnection /etc/NetworkManager/system-connections/*; do
+for f in /etc/NetworkManager/system-connections/*; do
   [[ -f "$f" ]] || continue
-  echo "--- $f (sanitized: psk= / password= / wep-key*= redacted) ---"
-  runs "sed -E 's/^(psk|password|wep-key[^=]*)=.*/\\1=<REDACTED>/' '$f'"
+  echo "--- $f (passwords and keys redacted) ---"
+  redact "$f"
 done
 
 # -------- macchanger system defaults & hooks -----------------------------
@@ -471,7 +498,7 @@ if [[ $DO_BUNDLE -eq 1 ]]; then
   mkdir -p "$TMP/system-connections-sanitized"
   for f in /etc/NetworkManager/system-connections/*; do
     [[ -f "$f" ]] || continue
-    sed -E 's/^(psk|password|wep-key[^=]*)=.*/\1=<REDACTED>/' "$f" > "$TMP/system-connections-sanitized/$(basename "$f")"
+    redact "$f" > "$TMP/system-connections-sanitized/$(basename "$f")"
   done
   cp -a "$LOG"     "$TMP/" 2>/dev/null || true
   cp -a "$SUMMARY" "$TMP/" 2>/dev/null || true
