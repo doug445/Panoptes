@@ -5,6 +5,49 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.8.1] — 2026-12-25
+
+Bugs found while checking the man pages against the code, two of them serious.
+
+### Security
+
+- **`wifi-recover.sh` left secrets in its logs and its `--bundle`.** It removed
+  only `psk`, `password` and WEP keys. WireGuard private and preshared keys, LEAP
+  and certificate passwords, SIM PINs and VPN plugin secrets stayed in, and every
+  user of the machine could read the files. It now removes the passwords and keys
+  of every connection type, and only the user who ran it can read the files. An
+  installed copy logs to `/var/log/wifi-recover` instead of a directory in `/tmp`
+  that anyone could have created first. **If you shared or kept logs from an
+  earlier version, look through them, and replace any key you find.**
+
+### Fixed
+
+- **`ech-browsers.sh --revert` deleted your own secure DNS setting** in Chromium
+  browsers it had never changed, and on a second `--revert`. It now touches only
+  what it changed itself.
+- **`warp-killswitch down` and `park` ignored unknown options**, so a mistyped
+  `--keep-dns` switched to plain DNS. They now stop with exit status 2 before
+  changing anything.
+- **`dns-toggle` did nothing and reported success** when `resolved.conf` has no
+  active `DNS=` line, and `dns-tray` announced a switch. It now fails and says to
+  run `harden-dns.sh`, and the tray shows that message.
+- **`persistcheck` lost its snapshot** when you named queries or mistyped an
+  option. Named queries now update only themselves, a failed query keeps its last
+  state, unknown options are an error, and there is a `--help`.
+- **`--dry-run` hid steps and reported results that did not happen** in
+  `proton-fallback`, `endpoint-setup.sh`, `proton-setup.sh` and `warp-setup.sh`.
+- `warp-setup.sh --dry-run` stopped with an error when WARP was not installed.
+- `warp-setup.sh --uninstall` left the kill-switch service behind: a watchdog, a
+  sleep hook, and NetworkManager's connectivity check switched off.
+- An installed `netmaster` wrote its logs to `/usr/local/bin/logs`. They now go to
+  `/var/log/netmaster`. You can delete the old directory.
+- `proton-setup.sh --check` printed rpm's "is not installed" as the version when
+  the app came from Flathub.
+
+### Added
+
+- `tests/tools-test.sh`: a test for each of these that can run without root.
+
 ## [3.8.0] — 2026-12-25
 
 Every tool has a man page, and the installer puts it in place.
