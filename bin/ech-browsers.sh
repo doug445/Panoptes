@@ -383,6 +383,12 @@ chromium_edit() {  # $1 = root, $2 = "apply"|"revert"
         printf '{}' >"$ls" || return 1
         info "no Local State yet — seeding it for first launch"
     fi
+    # Only a file that carries our stash was changed by us. Without it the
+    # setting is the user's own (or already reverted): not ours to remove.
+    if [ "$action" = revert ] && ! grep -q '"panoptes_ech_prev"' "$ls"; then
+        info "not changed by ech-browsers.sh, or already reverted — left alone"
+        return 0
+    fi
     if [ "$DRY" -eq 1 ]; then
         if [ "$action" = revert ]; then
             info "would restore dns_over_https.mode/templates from the values stashed at apply"
@@ -415,15 +421,14 @@ if not isinstance(doh, dict):
 STASH = "panoptes_ech_prev"
 if action == "revert":
     prev = state.pop(STASH, None)
-    if isinstance(prev, dict):
-        for key in ("mode", "templates"):
-            if prev.get(key) is None:
-                doh.pop(key, None)
-            else:
-                doh[key] = prev[key]
-    else:
-        doh.pop("mode", None)
-        doh.pop("templates", None)
+    if not isinstance(prev, dict):
+        print("    no saved earlier setting", file=sys.stderr)
+        sys.exit(1)
+    for key in ("mode", "templates"):
+        if prev.get(key) is None:
+            doh.pop(key, None)
+        else:
+            doh[key] = prev[key]
     if not doh:
         state.pop("dns_over_https", None)
 else:
