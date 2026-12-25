@@ -153,10 +153,9 @@ programs. That is the interesting surface:
   outside the declined list that turn out not to handle a cloned MAC are a
   driver limitation; tell us anyway and the list grows, but the flaw is not
   Panoptes'.
-* **Bugs in the OpenSSL ECH branch itself.** `ech-build.sh` builds an upstream
-  OpenSSL ECH branch rather than a release; it was written before OpenSSL
-  4.0.0 (April 2026), the first release with ECH. Flaws
-  in that code belong upstream; how Panoptes builds, isolates and installs it
+* **Bugs in OpenSSL's ECH code itself.** `ech-build.sh` builds upstream
+  OpenSSL's `openssl-4.0.4` release; 4.0.0 (April 2026) was the first release
+  with ECH. Flaws in that code belong upstream; how Panoptes builds, isolates and installs it
   is in scope.
 
 ## Standing rules
@@ -190,8 +189,8 @@ otherwise; every invocation is pinned, verified, notified and logged);
 Cloudflare's repository key is fetched over HTTPS rather than pinned (no
 published fingerprint; the repository is `signed-by` / `gpgcheck=1`);
 `probesource` interpolates a strictly validated IP literal into its tactic
-strings; `ech-build.sh` builds OpenSSL's ECH branch and curl from upstream
-`git` HEAD; and `proton-fallback`'s `app` driver can only open the window and
+strings; `ech-build.sh` builds curl from upstream `git` HEAD (OpenSSL from its
+`openssl-4.0.4` release tag); and `proton-fallback`'s `app` driver can only open the window and
 ask you to click when no CLI is present.
 
 ## Before you send diagnostics
